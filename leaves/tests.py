@@ -1,5 +1,5 @@
 from datetime import date, datetime, time, timedelta
-from django.test import TestCase, Client
+from django.test import TestCase, Client, override_settings
 from django.urls import reverse
 from django.contrib.auth import get_user_model
 from leaves.models import LeaveType, LeaveRequest, LeaveBalance, PublicHoliday, StaffMovement
@@ -681,6 +681,46 @@ class StaffMovementTestCase(TestCase):
         self.assertEqual(response_pdf_manager.status_code, 200)
         self.assertContains(response_pdf_manager, "Staff Movement &amp; Service Report")
         self.assertContains(response_pdf_manager, "Mr. Sharma (Finance)")
+        self.assertContains(response_pdf_manager, "AMC &amp; Repair (Main)")
+        self.assertContains(response_pdf_manager, 'data-is-main="1"')
+
+        # Create a bank visit movement and verify it is marked non-main (data-is-main="0")
+        bank_movement = StaffMovement.objects.create(
+            employee=self.employee,
+            date=date.today(),
+            out_time=time(14, 0),
+            client="Nabil Bank",
+            purpose_type="bank",
+            purpose="Deposit cheque",
+            logged_by=self.employee,
+        )
+        pdf_all_url = reverse("staff_movement_export_pdf") + "?all=1"
+        resp_all = self.client.get(pdf_all_url)
+        self.assertEqual(resp_all.status_code, 200)
+        self.assertContains(resp_all, 'data-is-main="0"')
+
+        # Test manager view filtering by purpose=main
+        mgr_main_resp = self.client.get(reverse("staff_movement") + "?purpose=main")
+        self.assertEqual(mgr_main_resp.status_code, 200)
+        table_html = mgr_main_resp.content.decode("utf-8")
+        tbody_start = table_html.find("<tbody>")
+        tbody_end = table_html.find("</tbody>", tbody_start)
+        tbody = table_html[tbody_start:tbody_end]
+        self.assertIn("ABC Tech Office", tbody)
+        self.assertNotIn("Nabil Bank", tbody)
+        self.assertContains(mgr_main_resp, "btn-toggle-select-manager")
+        self.assertContains(mgr_main_resp, "col-table-select-manager")
+        self.assertContains(mgr_main_resp, "manager-selection-bar")
+
+        # Test PDF export with specific selective ids (?ids=...)
+        pdf_ids_url = reverse("staff_movement_export_pdf") + f"?ids={movement.id}"
+        resp_ids = self.client.get(pdf_ids_url)
+        self.assertEqual(resp_ids.status_code, 200)
+        self.assertContains(resp_ids, "ABC Tech Office")
+        self.assertNotContains(resp_ids, "Nabil Bank")
+        self.assertContains(resp_ids, "btn-toggle-select")
+        self.assertContains(resp_ids, "col-select")
+        self.assertContains(resp_ids, "pdf-row-cb")
 
     def test_reports_bs_trend_and_employee_stats(self):
         from leaves.bs_convert import ad_to_bs, bs_month_name
@@ -733,6 +773,49 @@ class StaffMovementTestCase(TestCase):
         self.assertContains(response, "Staff Movement Reports")
         self.assertContains(response, "Monthly Staff Movement Trend")
         self.assertContains(response, "Global Tech Office")
+
+    def test_attendance_reports_tab_and_excel_export(self):
+        self.client.login(username="testmanager", password="password123")
+        session = self.client.session
+        session['view_mode'] = 'manager'
+        session.save()
+
+        # 1. Attendance reports tab
+        response = self.client.get(reverse("reports") + "?tab=attendance")
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Attendance Reports")
+        self.assertContains(response, "Export Excel")
+        self.assertContains(response, reverse("export_attendance_excel"))
+
+        # 2. Excel export endpoint
+        export_resp = self.client.get(reverse("export_attendance_excel"))
+        self.assertEqual(export_resp.status_code, 200)
+        self.assertEqual(
+            export_resp["Content-Type"],
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        )
+        self.assertIn("attachment; filename=", export_resp["Content-Disposition"])
+        self.assertTrue(export_resp["Content-Disposition"].endswith('.xlsx"'))
+
+        # Verify openpyxl can read the returned workbook
+        import io, openpyxl
+        wb = openpyxl.load_workbook(io.BytesIO(export_resp.content))
+        self.assertIn("Monthly Attendance", wb.sheetnames)
+        ws = wb["Monthly Attendance"]
+        self.assertIn("Monthly Attendance Report", ws["A1"].value)
+
+        # Verify exact 8 columns
+        headers = [ws.cell(row=2, column=col).value for col in range(1, 9)]
+        self.assertEqual(headers, [
+            "SN",
+            "Name",
+            "Total Working Days",
+            "Present Days",
+            "Absences",
+            "Leaves",
+            "Late Count",
+            "Holiday Work",
+        ])
 
     def test_multi_stop_staff_movement(self):
         from leaves.models import StaffMovementStop
@@ -1212,6 +1295,42 @@ class AttendanceCalendarTestCase(TestCase):
         self.assertContains(response, "Team Attendance")
         self.assertIn("roster_rows", response.context)
 
+    @override_settings(STAFF_MOVEMENT_PROXY_LOGGER_USERNAMES=["proxy_staff"])
+    def test_proxy_logger_attendance_access(self):
+        """Proxy logger has manager-level access to team attendance, calendars, and detail API."""
+        proxy_user = User.objects.create_user(
+            username="proxy_staff",
+            password="password123",
+            role="employee",
+            first_name="Proxy",
+            last_name="Staff",
+        )
+        self.client.force_login(proxy_user)
+
+        # 1. Can access team_attendance
+        response = self.client.get(reverse("team_attendance"))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Team Attendance")
+        self.assertIn("roster_rows", response.context)
+
+        # 2. Can access my_attendance with employee_id selector
+        response = self.client.get(f"{reverse('my_attendance')}?employee_id={self.employee.id}")
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.context["is_manager"])
+        self.assertEqual(response.context["target_employee"], self.employee)
+        self.assertIsNotNone(response.context["team_employees"])
+
+        # 3. Can query attendance_day_detail_api for another employee
+        response = self.client.get(f"{reverse('attendance_day_detail_api')}?date=2026-09-10&employee_id={self.employee.id}")
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertTrue(data["success"])
+        self.assertEqual(data["employee_name"], "John Doe")
+
+        # 4. Can query attendance_reports_api
+        api_response = self.client.get(f"{reverse('attendance_reports_api')}?att_month=5&att_year=2083")
+        self.assertEqual(api_response.status_code, 200)
+
     def test_attendance_day_detail_api(self):
         """Detail API returns punch timeline and duration for a given date."""
         from leaves.models import AttendanceLog
@@ -1324,6 +1443,9 @@ class AttendanceCalendarTestCase(TestCase):
         self.assertContains(response, "Department Attendance Summary")
         self.assertContains(response, "Attendance Status Distribution")
         self.assertContains(response, "Employee Attendance Breakdown")
+        self.assertContains(response, "Month Working Days")
+        self.assertContains(response, "Attendance Rate")
+        self.assertContains(response, "Avg Daily Work Hours")
 
         # 2. Manager can query attendance_reports_api
         api_response = self.client.get(reverse("attendance_reports_api") + "?att_month=5&att_year=2083")
@@ -1333,6 +1455,12 @@ class AttendanceCalendarTestCase(TestCase):
         self.assertEqual(data["att_bs_month"], 5)
         self.assertIn("total_team_present", data)
         self.assertIn("total_team_late", data)
+        self.assertIn("month_working_days", data)
+        self.assertIn("month_saturdays", data)
+        self.assertIn("month_holidays_count", data)
+        self.assertIn("team_attendance_rate", data)
+        self.assertIn("team_avg_daily_hours", data)
+        self.assertIn("active_employee_count", data)
         self.assertIn("dept_attendance_summary", data)
         self.assertIn("employee_att_stats", data)
         self.assertIn("attendance_monthly_trend", data)
@@ -1342,6 +1470,290 @@ class AttendanceCalendarTestCase(TestCase):
         self.client.force_login(self.employee)
         emp_api_response = self.client.get(reverse("attendance_reports_api"))
         self.assertEqual(emp_api_response.status_code, 403)
+
+    def test_leave_across_weekend_and_holiday_does_not_count_weekend_or_holiday_as_leave(self):
+        """
+        Verify that when a leave spans across a Saturday (weekend) and a Public Holiday:
+        - Saturday displays as 'weekend', NOT 'on_leave'
+        - Public Holiday displays as 'holiday', NOT 'on_leave'
+        - total_leaves in monthly summary only counts working days (excludes Saturdays and holidays).
+        """
+        from leaves.attendance_utils import get_daily_attendance_summary, get_monthly_attendance_summary
+        from leaves.models import PublicHoliday, LeaveRequest
+
+        # Friday 2026-10-23 to Monday 2026-10-26
+        # Friday Oct 23: Working day -> Leave
+        # Saturday Oct 24: Saturday -> Weekend
+        # Sunday Oct 25: Public Holiday -> Holiday
+        # Monday Oct 26: Working day -> Leave
+        fri = date(2026, 10, 23)
+        sat = date(2026, 10, 24)
+        sun = date(2026, 10, 25)
+        mon = date(2026, 10, 26)
+
+        holiday = PublicHoliday.objects.create(
+            date=sun,
+            name="Special Festival",
+        )
+
+        leave = LeaveRequest.objects.create(
+            employee=self.employee,
+            leave_type=self.annual_leave,
+            start_date=fri,
+            end_date=mon,
+            reason="Long weekend travel",
+            status="approved",
+        )
+
+        # 1. Test get_daily_attendance_summary for each day
+        fri_summary = get_daily_attendance_summary(self.employee, fri)
+        sat_summary = get_daily_attendance_summary(self.employee, sat)
+        sun_summary = get_daily_attendance_summary(self.employee, sun)
+        mon_summary = get_daily_attendance_summary(self.employee, mon)
+
+        self.assertEqual(fri_summary["status"], "on_leave")
+        self.assertEqual(sat_summary["status"], "weekend")
+        self.assertEqual(sun_summary["status"], "holiday")
+        self.assertEqual(mon_summary["status"], "on_leave")
+
+        # 2. Test get_monthly_attendance_summary
+        monthly = get_monthly_attendance_summary(self.employee, fri, mon)
+        # Only 2 working days of leave (Friday and Monday), NOT 4!
+        self.assertEqual(monthly["total_leaves"], 2)
+        self.assertEqual(monthly["days"][sat]["status"], "weekend")
+        self.assertEqual(monthly["days"][sun]["status"], "holiday")
+        self.assertEqual(monthly["days"][fri]["status"], "on_leave")
+        self.assertEqual(monthly["days"][mon]["status"], "on_leave")
+
+
+class FieldWorkTestCase(TestCase):
+    """Unit tests for Field Work / Official Duty model, views, and attendance calculations."""
+
+    def setUp(self):
+        self.manager = User.objects.create_user(
+            username="manager_fw",
+            password="password123",
+            role="manager",
+            email="manager_fw@company.com"
+        )
+        self.emp1 = User.objects.create_user(
+            username="emp1_fw",
+            password="password123",
+            role="employee",
+            first_name="Employee",
+            last_name="One",
+            email="emp1@company.com"
+        )
+        self.emp2 = User.objects.create_user(
+            username="emp2_fw",
+            password="password123",
+            role="employee",
+            first_name="Employee",
+            last_name="Two",
+            email="emp2@company.com"
+        )
+        self.ceo = User.objects.create_user(
+            username="ceo_fw",
+            password="password123",
+            role="ceo",
+            first_name="CEO",
+            last_name="User",
+            email="ceo@company.com"
+        )
+
+    def test_field_work_model_and_attendance_summary(self):
+        from leaves.models import FieldWorkRequest
+        from leaves.attendance_utils import get_daily_attendance_summary, get_monthly_attendance_summary
+
+        fw = FieldWorkRequest.objects.create(
+            employee=self.emp1,
+            start_date=date(2026, 10, 5),
+            end_date=date(2026, 10, 7),
+            location="Site Deployment",
+            reason="On-site client installation and training",
+            status="approved",
+        )
+        self.assertEqual(fw.days, 3)
+        self.assertIn("Field Work", str(fw))
+
+        # Check daily summary for Oct 5
+        day_summary = get_daily_attendance_summary(self.emp1, date(2026, 10, 5))
+        self.assertEqual(day_summary["status"], "field_work")
+        self.assertEqual(day_summary["status_badge_class"], "badge-field_work")
+        self.assertIn("Field Work", day_summary["status_label"])
+        self.assertIsNotNone(day_summary["field_work_info"])
+        self.assertEqual(day_summary["field_work_info"]["location"], "Site Deployment")
+
+        # Check monthly summary for Oct 1 to Oct 10
+        m_summary = get_monthly_attendance_summary(self.emp1, date(2026, 10, 1), date(2026, 10, 10))
+        self.assertEqual(m_summary["total_field_work"], 3)
+        self.assertGreaterEqual(m_summary["total_present"], 3)
+
+    def test_manager_multi_staff_field_work_logging_and_cancellation(self):
+        from leaves.models import FieldWorkRequest
+
+        self.client.force_login(self.manager)
+        response = self.client.post(reverse("apply_field_work"), {
+            "employee_ids": [self.emp1.id, self.emp2.id],
+            "start_date": "2026-10-05",
+            "end_date": "2026-10-07",
+            "location": "Pokhara Branch Audit",
+            "reason": "Annual branch compliance audit",
+        })
+        self.assertEqual(response.status_code, 302)
+
+        # Verify records created and auto-approved for both employees
+        self.assertEqual(FieldWorkRequest.objects.filter(location="Pokhara Branch Audit").count(), 2)
+        fw1 = FieldWorkRequest.objects.get(employee=self.emp1, location="Pokhara Branch Audit")
+        fw2 = FieldWorkRequest.objects.get(employee=self.emp2, location="Pokhara Branch Audit")
+        self.assertEqual(fw1.status, "approved")
+        self.assertEqual(fw2.status, "approved")
+
+        # Manager cancels fw1
+        cancel_resp = self.client.post(reverse("cancel_field_work", kwargs={"id": fw1.id}))
+        self.assertEqual(cancel_resp.status_code, 302)
+        fw1.refresh_from_db()
+        self.assertEqual(fw1.status, "cancelled")
+
+    def test_manager_field_work_optional_location_and_reason(self):
+        from leaves.models import FieldWorkRequest
+
+        self.client.force_login(self.manager)
+        response = self.client.post(reverse("apply_field_work"), {
+            "employee_ids": [self.emp1.id],
+            "start_date": "2026-10-20",
+            "end_date": "2026-10-21",
+            "location": "",
+            "reason": "",
+        })
+        self.assertEqual(response.status_code, 302)
+
+        fw = FieldWorkRequest.objects.get(employee=self.emp1, start_date="2026-10-20")
+        self.assertEqual(fw.status, "approved")
+        self.assertEqual(fw.location, "")
+        self.assertEqual(fw.reason, "Field work")
+
+    def test_employee_and_ceo_cannot_access_field_work_assignment(self):
+        # Regular employee gets 403
+        self.client.force_login(self.emp1)
+        resp_emp_get = self.client.get(reverse("apply_field_work"))
+        self.assertEqual(resp_emp_get.status_code, 403)
+
+        resp_emp_post = self.client.post(reverse("apply_field_work"), {
+            "start_date": "2026-10-15",
+            "end_date": "2026-10-16",
+            "location": "Client Meeting",
+            "reason": "Contract review",
+        })
+        self.assertEqual(resp_emp_post.status_code, 403)
+
+        # CEO gets 403
+        self.client.force_login(self.ceo)
+        resp_ceo_get = self.client.get(reverse("apply_field_work"))
+        self.assertEqual(resp_ceo_get.status_code, 403)
+
+        resp_ceo_post = self.client.post(reverse("apply_field_work"), {
+            "employee_ids": [self.emp1.id],
+            "start_date": "2026-10-15",
+            "end_date": "2026-10-16",
+            "location": "Client Meeting",
+            "reason": "Contract review",
+        })
+        self.assertEqual(resp_ceo_post.status_code, 403)
+
+    @override_settings(STAFF_MOVEMENT_PROXY_LOGGER_USERNAMES=["proxy_fw"])
+    def test_proxy_logger_field_work_access(self):
+        from leaves.models import FieldWorkRequest
+
+        proxy_fw = User.objects.create_user(
+            username="proxy_fw",
+            password="password123",
+            role="employee",
+            first_name="Proxy",
+            last_name="User",
+        )
+        self.client.force_login(proxy_fw)
+
+        # Proxy logger can view and post to apply_field_work
+        response = self.client.get(reverse("apply_field_work"))
+        self.assertEqual(response.status_code, 200)
+
+        response = self.client.post(reverse("apply_field_work"), {
+            "employee_ids": [self.emp1.id],
+            "start_date": "2026-10-25",
+            "end_date": "2026-10-26",
+            "location": "Client Office",
+            "reason": "Onsite Deployment",
+        })
+        self.assertEqual(response.status_code, 302)
+
+        fw = FieldWorkRequest.objects.get(employee=self.emp1, start_date="2026-10-25")
+        self.assertEqual(fw.status, "approved")
+        self.assertIn("proxy logger", fw.decision_note.lower())
+
+        # Proxy logger can cancel field work
+        cancel_resp = self.client.post(reverse("cancel_field_work", kwargs={"id": fw.id}))
+        self.assertEqual(cancel_resp.status_code, 302)
+        fw.refresh_from_db()
+        self.assertEqual(fw.status, "cancelled")
+
+    @override_settings(STAFF_MOVEMENT_PROXY_LOGGER_USERNAMES=["proxy_leave_user"])
+    def test_proxy_logger_team_leave_requests_access(self):
+        """Proxy logger and manager can access read-only team leave requests; regular employee is denied."""
+        proxy_user = User.objects.create_user(
+            username="proxy_leave_user",
+            password="password123",
+            role="employee",
+            first_name="Proxy",
+            last_name="Leave",
+        )
+        regular_user = User.objects.create_user(
+            username="regular_emp_no_proxy",
+            password="password123",
+            role="employee",
+            first_name="Regular",
+            last_name="Worker",
+        )
+        lt, _ = LeaveType.objects.get_or_create(name="Casual Leave")
+        LeaveRequest.objects.create(
+            employee=self.emp1,
+            leave_type=lt,
+            start_date=date(2026, 11, 1),
+            end_date=date(2026, 11, 2),
+            reason="Medical rest",
+            status="pending",
+        )
+
+        # 1. Regular employee is denied access (403)
+        self.client.force_login(regular_user)
+        response = self.client.get(reverse("team_leave_requests"))
+        self.assertEqual(response.status_code, 403)
+
+        # 2. Proxy logger is granted access (200)
+        self.client.force_login(proxy_user)
+        response = self.client.get(reverse("team_leave_requests"))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Team Leave Requests")
+        self.assertContains(response, "Medical rest")
+        self.assertContains(response, self.emp1.first_name)
+
+        # 3. Manager is granted access (200)
+        self.client.force_login(self.manager)
+        response = self.client.get(reverse("team_leave_requests"))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Team Leave Requests")
+
+        # 4. Filters work (status and search)
+        self.client.force_login(proxy_user)
+        resp_filtered = self.client.get(f"{reverse('team_leave_requests')}?status=approved")
+        self.assertEqual(resp_filtered.status_code, 200)
+        self.assertEqual(len(resp_filtered.context["leaves"]), 0)
+
+        resp_search = self.client.get(f"{reverse('team_leave_requests')}?q={self.emp1.first_name}")
+        self.assertEqual(resp_search.status_code, 200)
+        self.assertEqual(len(resp_search.context["leaves"]), 1)
+
+
 
 
 

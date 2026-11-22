@@ -3,7 +3,7 @@ from django.utils import timezone
 
 from .models import (
     LeaveType, LeaveRequest, LeaveBalance, PublicHoliday,
-    AttendanceRequest, HolidayWorkRequest, StaffMovement, StaffMovementAssistant, StaffMovementStop,
+    AttendanceRequest, FieldWorkRequest, HolidayWorkRequest, StaffMovement, StaffMovementAssistant, StaffMovementStop,
     StaffMovementDepartmentWork, BiometricDevice, AttendanceLog,
 )
 
@@ -105,6 +105,31 @@ class AttendanceRequestAdmin(BaseDayRequestAdmin):
 @admin.register(HolidayWorkRequest)
 class HolidayWorkRequestAdmin(BaseDayRequestAdmin):
     pass
+
+
+@admin.register(FieldWorkRequest)
+class FieldWorkRequestAdmin(admin.ModelAdmin):
+    list_display = ("employee", "start_date", "end_date", "location", "status", "created_at")
+    list_filter = ("status",)
+    search_fields = ("employee__username", "employee__first_name", "employee__last_name", "location", "reason")
+    date_hierarchy = "start_date"
+    readonly_fields = ("created_at",)
+    autocomplete_fields = ("employee",)
+    actions = ["mark_approved", "mark_rejected"]
+
+    @admin.action(description="Mark selected field work requests as approved")
+    def mark_approved(self, request, queryset):
+        updated = queryset.filter(status="pending").update(
+            status="approved", decided_at=timezone.now()
+        )
+        self.message_user(request, f"{updated} field work request(s) approved.")
+
+    @admin.action(description="Mark selected field work requests as rejected")
+    def mark_rejected(self, request, queryset):
+        updated = queryset.filter(status="pending").update(
+            status="rejected", decided_at=timezone.now()
+        )
+        self.message_user(request, f"{updated} field work request(s) rejected.")
 
 
 class StaffMovementDepartmentWorkInline(admin.TabularInline):

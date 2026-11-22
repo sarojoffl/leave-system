@@ -87,6 +87,7 @@
   .badge-present { background: rgba(10, 148, 80, 0.12); color: var(--color-success); border: 1px solid rgba(10, 148, 80, 0.25); }
   .badge-late { background: rgba(179, 95, 0, 0.12); color: var(--color-warning); border: 1px solid rgba(179, 95, 0, 0.3); }
   .badge-on_leave { background: rgba(0, 102, 204, 0.12); color: var(--color-accent); border: 1px solid rgba(0, 102, 204, 0.25); }
+  .badge-field_work { background: rgba(0, 145, 179, 0.12); color: #0091b3; border: 1px solid rgba(0, 145, 179, 0.3); }
   .badge-holiday { background: rgba(139, 63, 209, 0.12); color: var(--color-purple); border: 1px solid rgba(139, 63, 209, 0.25); }
   .badge-weekend { background: rgba(16, 21, 34, 0.06); color: var(--color-text-muted); }
   .badge-staff_movement { background: rgba(0, 184, 212, 0.12); color: #0091b3; border: 1px solid rgba(0, 184, 212, 0.3); }
@@ -131,9 +132,14 @@
     </div>
   </form>
 
-  <div>
+  <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+    {% if request.user.role != 'ceo' %}
+    <a href="{% url 'apply_field_work' %}" class="btn btn-outline btn-sm" style="color:#0091b3;border-color:rgba(0,145,179,0.4);display:inline-flex;align-items:center;gap:4px;">
+      <i class="ri-map-pin-user-line"></i> Log Field Work
+    </a>
+    {% endif %}
     <a href="{% url 'my_attendance' %}" class="btn btn-outline btn-sm">
-      <i class="ri-calendar-line"></i> View Monthly Calendar
+      <i class="ri-calendar-line"></i> Monthly Calendar
     </a>
   </div>
 </div>

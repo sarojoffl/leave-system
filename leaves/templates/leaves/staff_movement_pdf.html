@@ -51,8 +51,73 @@
       background: #007a97;
     }
 
+    /* Purpose filter toggle buttons */
+    .purpose-toggle-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: #e5e7eb;
+      padding: 3px 4px;
+      border-radius: 6px;
+    }
+    .btn-toggle-purpose {
+      background: transparent !important;
+      color: #374151 !important;
+      border: none !important;
+      padding: 5px 12px !important;
+      border-radius: 4px !important;
+      font-size: 12px !important;
+      font-weight: 600 !important;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .btn-toggle-purpose:hover {
+      background: #d1d5db !important;
+      color: #111827 !important;
+    }
+    .btn-toggle-purpose.active {
+      background: #0091b3 !important;
+      color: #fff !important;
+      box-shadow: 0 1px 2px rgba(0,0,0,0.1);
+    }
+    .btn-print {
+      background: #0091b3;
+      color: #fff;
+      border: none;
+      padding: 8px 18px;
+      border-radius: 6px;
+      font-weight: 600;
+      cursor: pointer;
+      font-size: 13px;
+    }
+    .btn-print:hover {
+      background: #007a97;
+    }
+
+    /* Checkbox Selection Mode */
+    .col-select {
+      display: none;
+      width: 32px;
+      text-align: center;
+      vertical-align: middle;
+    }
+    body.selection-mode-active .col-select {
+      display: table-cell;
+    }
+    .pdf-row-excluded {
+      opacity: 0.35;
+      background-color: #f9fafb !important;
+    }
+    .pdf-row-excluded td:not(.col-select) {
+      text-decoration: line-through;
+    }
+
     @media print {
-      .screen-controls {
+      .screen-controls,
+      .col-select {
+        display: none !important;
+      }
+      tr.pdf-row-excluded {
         display: none !important;
       }
       body {
@@ -252,10 +317,26 @@
 
   <!-- Screen controls -->
   <div class="screen-controls">
-    <div>
-      <strong>Staff Movement Service Report</strong> — Preview Mode
+    <div style="display: flex; align-items: center; gap: 16px; flex-wrap: wrap;">
+      <div>
+        <strong>Staff Movement Service Report</strong> — Preview Mode
+      </div>
+      <div class="purpose-toggle-group">
+        <span style="font-size: 11px; font-weight: 600; color: #4b5563; text-transform: uppercase;">Filter:</span>
+        <button type="button" class="btn-toggle-purpose {% if filter_purpose != 'all' %}active{% endif %}" data-mode="main" onclick="setPdfPurposeFilter('main')">
+          🔧 AMC &amp; Repair (Main)
+        </button>
+        <button type="button" class="btn-toggle-purpose {% if filter_purpose == 'all' %}active{% endif %}" data-mode="all" onclick="setPdfPurposeFilter('all')">
+          📋 Show All
+        </button>
+      </div>
     </div>
-    <button onclick="window.print()">Print / Save as PDF</button>
+    <div style="display: flex; align-items: center; gap: 10px;">
+      <button type="button" id="btn-toggle-select" onclick="togglePdfSelectMode()" style="background: #4b5563; color: #fff; border: none; padding: 8px 14px; border-radius: 6px; font-weight: 600; cursor: pointer; font-size: 13px; display: inline-flex; align-items: center; gap: 6px;">
+        ☑ Select Visits
+      </button>
+      <button onclick="window.print()" class="btn-print">Print / Save as PDF</button>
+    </div>
   </div>
 
   <!-- Header -->
@@ -297,7 +378,7 @@
     </div>
     <div class="meta-item">
       <span class="meta-label">Total Visits</span>
-      <span class="meta-value">{{ movements|length }} visit{{ movements|length|pluralize }}</span>
+      <span class="meta-value" id="meta-total-visits">{{ movements|length }} visit{{ movements|length|pluralize }}</span>
     </div>
   </div>
 
@@ -305,6 +386,9 @@
   <table>
     <thead>
       <tr>
+        <th class="col-select" style="text-align: center;">
+          <input type="checkbox" id="pdf-master-cb" checked onchange="toggleAllPdfCbs(this)" title="Select / Deselect All">
+        </th>
         <th style="width: 25px; text-align: center;">#</th>
         <th style="width: 80px;">Date (AD/BS)</th>
         <th style="width: 110px;">Staff Member(s)</th>
@@ -322,8 +406,11 @@
     </thead>
     <tbody>
       {% for m in movements %}
-        <tr>
-          <td style="text-align: center;">{{ forloop.counter }}</td>
+        <tr class="movement-row {% if not m.is_main_purpose %}non-main-purpose{% endif %}" data-is-main="{% if m.is_main_purpose %}1{% else %}0{% endif %}">
+          <td class="col-select" style="text-align: center;">
+            <input type="checkbox" class="pdf-row-cb" checked onchange="onPdfRowCbChange(this)">
+          </td>
+          <td class="row-num-cell" style="text-align: center;">{{ forloop.counter }}</td>
           <td>
             {{ m.date|date:"Y-m-d" }}
             <br>
@@ -353,17 +440,41 @@
           {% endif %}
           <!-- Stop-Specific Out / In Timing -->
           <td>
-            {% if m.matching_stops %}
+            {% if m.matching_stops|length > 1 %}
               {% for s in m.matching_stops %}
                 <div class="stop-cell-block {% if not forloop.last %}stop-cell-divider{% endif %}" style="font-size: 10.5px;">
                   <div>Out: <strong>{{ s.out_time|default:m.out_time|time:"H:i" }}</strong></div>
                   <div>In: <strong>{{ s.in_time|default:m.in_time|time:"H:i"|default:"—" }}</strong></div>
                 </div>
               {% endfor %}
+              {% if m.assistant_links.all and not m.uniform_in_time %}
+                <div style="margin-top:3px;padding-top:3px;border-top:1px dashed #d1d5db;font-size:9.5px;">
+                  {% for grp_time, names in m.in_time_groups %}
+                    <div>
+                      {% if grp_time %}
+                        <strong>{{ grp_time|time:"H:i" }}</strong>
+                      {% else %}
+                        <em>Out</em>
+                      {% endif %}
+                      — {{ names|join:", " }}
+                    </div>
+                  {% endfor %}
+                </div>
+              {% endif %}
             {% else %}
               <div style="font-size: 10.5px;">
                 <div>Out: <strong>{{ m.out_time|time:"H:i" }}</strong></div>
-                <div>In: <strong>{{ m.in_time|time:"H:i"|default:"—" }}</strong></div>
+                {% if m.assistant_links.all and not m.uniform_in_time %}
+                  <div style="margin-top:2px;">
+                    {% for grp_time, names in m.in_time_groups %}
+                      <div>
+                        In: <strong>{{ grp_time|time:"H:i"|default:"Out" }}</strong> ({{ names|join:", " }})
+                      </div>
+                    {% endfor %}
+                  </div>
+                {% else %}
+                  <div>In: <strong>{{ m.in_time|time:"H:i"|default:"—" }}</strong></div>
+                {% endif %}
               </div>
             {% endif %}
           </td>
@@ -497,6 +608,9 @@
           <td colspan="{% if filter_client %}10{% else %}11{% endif %}" style="text-align: center; padding: 20px; color: #6b7280;">No staff movement records found for the selected filter.</td>
         </tr>
       {% endfor %}
+      <tr id="empty-filter-row" style="display: none;">
+        <td colspan="{% if filter_client %}10{% else %}11{% endif %}" style="text-align: center; padding: 20px; color: #6b7280;">No visits matching this filter.</td>
+      </tr>
     </tbody>
   </table>
 
@@ -516,8 +630,128 @@
   </div>
 
   <script>
-    // Auto-trigger print dialog after page loads
+    let currentPurposeFilter = "{{ filter_purpose|default:'main' }}";
+    let selectionModeActive = false;
+
+    function togglePdfSelectMode() {
+      selectionModeActive = !selectionModeActive;
+      document.body.classList.toggle("selection-mode-active", selectionModeActive);
+      const btn = document.getElementById("btn-toggle-select");
+      if (btn) {
+        if (selectionModeActive) {
+          btn.style.background = "#059669";
+          // Check all visible rows when entering selection mode
+          document.querySelectorAll("tbody tr.movement-row").forEach(tr => {
+            const cb = tr.querySelector(".pdf-row-cb");
+            if (cb) cb.checked = true;
+            tr.classList.remove("pdf-row-excluded");
+          });
+          const masterCb = document.getElementById("pdf-master-cb");
+          if (masterCb) {
+            masterCb.checked = true;
+            masterCb.indeterminate = false;
+          }
+        } else {
+          btn.innerHTML = "☑ Select Visits";
+          btn.style.background = "#4b5563";
+          // Restore all rows when exiting selection mode
+          document.querySelectorAll("tbody tr.movement-row").forEach(tr => {
+            const cb = tr.querySelector(".pdf-row-cb");
+            if (cb) cb.checked = true;
+            tr.classList.remove("pdf-row-excluded");
+          });
+          const masterCb = document.getElementById("pdf-master-cb");
+          if (masterCb) {
+            masterCb.checked = true;
+            masterCb.indeterminate = false;
+          }
+        }
+      }
+      updatePdfRowNumbersAndCount();
+    }
+
+    function toggleAllPdfCbs(master) {
+      const isChecked = master.checked;
+      document.querySelectorAll("tbody tr.movement-row").forEach(tr => {
+        const isMain = tr.getAttribute("data-is-main") === "1";
+        const matchesPurpose = (currentPurposeFilter === "all" || isMain);
+        if (matchesPurpose) {
+          const cb = tr.querySelector(".pdf-row-cb");
+          if (cb) cb.checked = isChecked;
+          tr.classList.toggle("pdf-row-excluded", !isChecked);
+        }
+      });
+      updatePdfRowNumbersAndCount();
+    }
+
+    function onPdfRowCbChange(cb) {
+      const tr = cb.closest("tr");
+      if (tr) {
+        tr.classList.toggle("pdf-row-excluded", !cb.checked);
+      }
+      // Update master checkbox state
+      const masterCb = document.getElementById("pdf-master-cb");
+      if (masterCb) {
+        const visibleCbs = Array.from(document.querySelectorAll("tbody tr.movement-row")).filter(row => {
+          const isMain = row.getAttribute("data-is-main") === "1";
+          return (currentPurposeFilter === "all" || isMain);
+        }).map(row => row.querySelector(".pdf-row-cb")).filter(Boolean);
+
+        const allChecked = visibleCbs.length > 0 && visibleCbs.every(c => c.checked);
+        const someChecked = visibleCbs.some(c => c.checked);
+        masterCb.checked = allChecked;
+        masterCb.indeterminate = !allChecked && someChecked;
+      }
+      updatePdfRowNumbersAndCount();
+    }
+
+    function setPdfPurposeFilter(mode) {
+      currentPurposeFilter = mode;
+      document.querySelectorAll(".btn-toggle-purpose").forEach(btn => {
+        btn.classList.toggle("active", btn.getAttribute("data-mode") === mode);
+      });
+      updatePdfRowNumbersAndCount();
+    }
+
+    function updatePdfRowNumbersAndCount() {
+      let visibleCount = 0;
+      document.querySelectorAll("tbody tr.movement-row").forEach(tr => {
+        const isMain = tr.getAttribute("data-is-main") === "1";
+        const matchesPurpose = (currentPurposeFilter === "all" || isMain);
+        const cb = tr.querySelector(".pdf-row-cb");
+        const isExcluded = selectionModeActive && cb && !cb.checked;
+
+        // Hide row on screen if it does not match purpose filter
+        tr.style.display = matchesPurpose ? "" : "none";
+
+        if (matchesPurpose && !isExcluded) {
+          visibleCount++;
+          const numCell = tr.querySelector(".row-num-cell");
+          if (numCell) numCell.textContent = visibleCount;
+        }
+      });
+
+      const emptyRow = document.getElementById("empty-filter-row");
+      if (emptyRow) {
+        emptyRow.style.display = (visibleCount === 0) ? "" : "none";
+      }
+
+      const totalVisitsEl = document.getElementById("meta-total-visits");
+      if (totalVisitsEl) {
+        totalVisitsEl.textContent = visibleCount + (visibleCount === 1 ? " visit" : " visits");
+      }
+
+      if (selectionModeActive) {
+        const btn = document.getElementById("btn-toggle-select");
+        if (btn) {
+          btn.innerHTML = `✓ Selecting (${visibleCount} Selected)`;
+        }
+      }
+    }
+
+    // Initialize filter on load and then trigger print
     window.addEventListener('DOMContentLoaded', () => {
+      setPdfPurposeFilter(currentPurposeFilter);
       setTimeout(() => {
         window.print();
       }, 500);

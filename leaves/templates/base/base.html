@@ -70,6 +70,12 @@
         </svg>
         Staff Movement
       </a>
+      {% if request.user.role != 'ceo' %}
+      <a href="{% url 'apply_field_work' %}" class="nav-item {% if request.resolver_match.url_name == 'apply_field_work' %}active{% endif %}">
+        <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
+        Field Work
+      </a>
+      {% endif %}
       <a href="{% url 'team_attendance' %}" class="nav-item {% if request.resolver_match.url_name == 'team_attendance' or request.resolver_match.url_name == 'my_attendance' %}active{% endif %}">
         <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
         Attendance
@@ -79,10 +85,25 @@
         <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
         Dashboard
       </a>
+      {% if is_proxy_logger %}
+      <a href="{% url 'apply_field_work' %}" class="nav-item {% if request.resolver_match.url_name == 'apply_field_work' %}active{% endif %}">
+        <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
+        Field Work
+      </a>
+      <a href="{% url 'team_attendance' %}" class="nav-item {% if request.resolver_match.url_name == 'team_attendance' or request.resolver_match.url_name == 'my_attendance' %}active{% endif %}">
+        <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+        Attendance
+      </a>
+      <a href="{% url 'team_leave_requests' %}" class="nav-item {% if request.resolver_match.url_name == 'team_leave_requests' %}active{% endif %}">
+        <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/><path d="m9 12 2 2 4-4"/></svg>
+        Leave Requests
+      </a>
+      {% else %}
       <a href="{% url 'my_attendance' %}" class="nav-item {% if request.resolver_match.url_name == 'my_attendance' %}active{% endif %}">
         <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
         My Attendance
       </a>
+      {% endif %}
       <a href="{% url 'apply_leave' %}" class="nav-item {% if request.resolver_match.url_name == 'apply_leave' %}active{% endif %}">
         <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14,2 14,8 20,8"/><line x1="12" y1="18" x2="12" y2="12"/><line x1="9" y1="15" x2="15" y2="15"/></svg>
         Apply Leave

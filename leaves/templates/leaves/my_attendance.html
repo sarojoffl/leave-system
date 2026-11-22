@@ -199,6 +199,12 @@
   .att-cal-cell.cell-holiday_work:hover {
     background: rgba(99, 102, 241, 0.11);
   }
+  .att-cal-cell.cell-field_work {
+    background: rgba(0, 145, 179, 0.055);
+  }
+  .att-cal-cell.cell-field_work:hover {
+    background: rgba(0, 145, 179, 0.10);
+  }
 
   .att-cal-date-row {
     display: flex;
@@ -216,6 +222,7 @@
   .att-cal-cell.cell-holiday .att-bs-num { color: #7e22ce; }
   .att-cal-cell.cell-on_leave .att-bs-num { color: #0284c7; }
   .att-cal-cell.cell-holiday_work .att-bs-num { color: #4f46e5; }
+  .att-cal-cell.cell-field_work .att-bs-num { color: #0091b3; }
   .att-ad-num {
     font-size: 0.75rem;
     color: var(--color-text-light);
@@ -243,6 +250,7 @@
   .badge-present { background: rgba(10, 148, 80, 0.12); color: var(--color-success); border: 1px solid rgba(10, 148, 80, 0.25); }
   .badge-late { background: rgba(179, 95, 0, 0.12); color: var(--color-warning); border: 1px solid rgba(179, 95, 0, 0.3); }
   .badge-on_leave { background: rgba(0, 102, 204, 0.12); color: var(--color-accent); border: 1px solid rgba(0, 102, 204, 0.25); }
+  .badge-field_work { background: rgba(0, 145, 179, 0.12); color: #0091b3; border: 1px solid rgba(0, 145, 179, 0.3); }
   .badge-holiday { background: rgba(139, 63, 209, 0.12); color: var(--color-purple); border: 1px solid rgba(139, 63, 209, 0.25); }
   .badge-weekend { background: rgba(225, 29, 72, 0.1); color: #e11d48; border: 1px solid rgba(225, 29, 72, 0.22); }
   .badge-staff_movement { background: rgba(0, 184, 212, 0.12); color: #0091b3; border: 1px solid rgba(0, 184, 212, 0.3); }
@@ -255,6 +263,7 @@
   /* List Card Colored Backgrounds */
   .att-list-card.cell-holiday { background: rgba(147, 51, 234, 0.05); border-left: 3px solid #9333ea; }
   .att-list-card.cell-on_leave { background: rgba(14, 165, 233, 0.05); border-left: 3px solid #0284c7; }
+  .att-list-card.cell-field_work { background: rgba(0, 145, 179, 0.05); border-left: 3px solid #0091b3; }
   .att-list-card.weekend, .att-list-card.cell-weekend { background: rgba(225, 29, 72, 0.04); border-left: 3px solid #e11d48; }
   .att-list-card.cell-holiday_work { background: rgba(99, 102, 241, 0.05); border-left: 3px solid #4f46e5; }
 
@@ -549,6 +558,18 @@
   </div>
 
   <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+    {% if is_manager and request.user.role != 'ceo' %}
+    <a href="{% url 'apply_field_work' %}" class="btn btn-outline btn-sm" style="display:inline-flex;align-items:center;gap:4px;color:#0091b3;border-color:rgba(0,145,179,0.4);" title="Log out-of-office field work / official duty">
+      <i class="ri-map-pin-user-line"></i> Field Work
+    </a>
+    {% endif %}
+
+    {% if is_manager %}
+    <a href="{% url 'team_attendance' %}" class="btn btn-outline btn-sm" style="display:inline-flex;align-items:center;gap:4px;" title="Daily Team Attendance Roster">
+      <i class="ri-team-line"></i> Daily Attendance
+    </a>
+    {% endif %}
+
     <!-- View Switcher Toggle -->
     <div class="att-view-toggle">
       <button type="button" class="att-view-btn active" id="btnViewCalendar" onclick="switchAttendanceView('calendar')">
@@ -580,7 +601,10 @@
   <div class="att-stat-card green">
     <div class="att-stat-label">Present Days</div>
     <div class="att-stat-val">{{ summary_stats.total_present }}</div>
-    <div class="att-stat-sub">including {{ summary_stats.total_late }} late arrival{{ summary_stats.total_late|pluralize }}</div>
+    <div class="att-stat-sub">
+      {% if summary_stats.total_field_work > 0 %}<span style="color:#0091b3;font-weight:700;">{{ summary_stats.total_field_work }} field work</span> · {% endif %}
+      including {{ summary_stats.total_late }} late arrival{{ summary_stats.total_late|pluralize }}
+    </div>
   </div>
   <div class="att-stat-card yellow">
     <div class="att-stat-label">Late Count</div>
@@ -629,6 +653,7 @@
                   <span class="att-micro-badge badge-{{ day.summary.status }}">
                     {% if day.summary.status == 'present' %}Present
                     {% elif day.summary.status == 'late' %}Late
+                    {% elif day.summary.status == 'field_work' %}Field
                     {% elif day.summary.status == 'on_leave' %}Leave
                     {% elif day.summary.status == 'holiday' %}Holiday
                     {% elif day.summary.status == 'holiday_work' %}Work
@@ -661,12 +686,20 @@
                       Holiday
                     {% elif day.summary.status == 'on_leave' %}
                       Leave
+                    {% elif day.summary.status == 'field_work' %}
+                      Field Work
                     {% else %}
                       {{ day.summary.status_label }}
                     {% endif %}
                   </span>
 
-                  {% if day.summary.first_punch or day.summary.last_punch %}
+                  {% if day.summary.status == 'field_work' and not day.summary.first_punch and not day.summary.last_punch %}
+                    {% if day.summary.field_work_info.location %}
+                      <div class="att-times-row" style="color:#0091b3;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="{{ day.summary.field_work_info.location }}"><i class="ri-map-pin-line" style="font-size:0.75rem;"></i> {{ day.summary.field_work_info.location }}</div>
+                    {% elif day.summary.field_work_info.reason %}
+                      <div class="att-times-row" style="color:#0091b3;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="{{ day.summary.field_work_info.reason }}">{{ day.summary.field_work_info.reason }}</div>
+                    {% endif %}
+                  {% elif day.summary.first_punch or day.summary.last_punch %}
                     <div class="att-times-row">
                       {% if day.summary.first_punch %}
                         <span class="in">In: {{ day.summary.first_punch.timestamp|date:"h:i A" }}</span>
@@ -886,6 +919,11 @@
           html += `<div class="alert alert-warning" style="font-size:0.85rem;margin-bottom:12px;"><i class="ri-alert-line"></i> <strong>Missing Check-out:</strong> Only a check-in punch was recorded on this day. Total hours cannot be calculated.</div>`;
         }
 
+        if (data.field_work_info) {
+          let loc = data.field_work_info.location ? `<div><strong>Destination / Location:</strong> ${data.field_work_info.location}</div>` : '';
+          let rsn = data.field_work_info.reason ? `<div style="margin-top:2px;"><strong>Purpose / Task:</strong> ${data.field_work_info.reason}</div>` : '';
+          html += `<div class="alert" style="background:rgba(0,145,179,0.08);border:1px solid rgba(0,145,179,0.25);color:#0091b3;font-size:0.85rem;margin-bottom:12px;"><i class="ri-map-pin-user-line" style="font-size:1.1rem;vertical-align:middle;margin-right:4px;"></i><strong>Official Field Work:</strong><div style="margin-top:4px;font-size:0.82rem;color:var(--color-text);">${loc}${rsn}</div></div>`;
+        }
         if (data.leave_info) {
           html += `<div class="alert alert-info" style="font-size:0.85rem;margin-bottom:12px;"><i class="ri-information-line"></i> <strong>Approved Leave:</strong> ${data.leave_info}</div>`;
         }

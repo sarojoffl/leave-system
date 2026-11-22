@@ -10,6 +10,7 @@ from django.utils import timezone
 from .models import (
     AttendanceLog,
     AttendanceRequest,
+    FieldWorkRequest,
     HolidayWorkRequest,
     LeaveRequest,
     PublicHoliday,
@@ -92,7 +93,7 @@ def get_daily_attendance_summary(employee, target_date, preloaded_data=None):
 
     punch_count = len(day_punches)
 
-    # 2. Check Overlapping Records (Holiday, Leave, Movement, Regularization)
+    # 2. Check Overlapping Records (Holiday, Leave, Field Work, Movement, Regularization)
     holiday_name = None
     if preloaded_data and "holidays" in preloaded_data:
         holiday_name = preloaded_data["holidays"].get(target_date)
@@ -102,17 +103,34 @@ def get_daily_attendance_summary(employee, target_date, preloaded_data=None):
             holiday_name = holiday.name
 
     leave_info = None
-    if preloaded_data and "leaves" in preloaded_data:
-        leave_info = preloaded_data["leaves"].get(target_date)
+    if not is_saturday and not holiday_name:
+        if preloaded_data and "leaves" in preloaded_data:
+            leave_info = preloaded_data["leaves"].get(target_date)
+        else:
+            leave = LeaveRequest.objects.filter(
+                employee=employee,
+                start_date__lte=target_date,
+                end_date__gte=target_date,
+                status="approved",
+            ).select_related("leave_type").first()
+            if leave:
+                leave_info = leave.leave_type.name
+
+    field_work_info = None
+    if preloaded_data and "field_works" in preloaded_data:
+        field_work_info = preloaded_data["field_works"].get(target_date)
     else:
-        leave = LeaveRequest.objects.filter(
+        fw = FieldWorkRequest.objects.filter(
             employee=employee,
             start_date__lte=target_date,
             end_date__gte=target_date,
             status="approved",
-        ).select_related("leave_type").first()
-        if leave:
-            leave_info = leave.leave_type.name
+        ).first()
+        if fw:
+            field_work_info = {
+                "location": fw.location,
+                "reason": fw.reason,
+            }
 
     regularized = False
     if preloaded_data and "regularizations" in preloaded_data:
@@ -206,10 +224,10 @@ def get_daily_attendance_summary(employee, target_date, preloaded_data=None):
                 except (ValueError, TypeError):
                     pass
 
-    # Suppress missing punch warnings if covered by movement
-    if has_missing_in and has_morning_movement:
+    # Suppress missing punch warnings if covered by movement or field work
+    if has_missing_in and (has_morning_movement or field_work_info):
         has_missing_in = False
-    if has_missing_out and has_evening_movement:
+    if has_missing_out and (has_evening_movement or field_work_info):
         has_missing_out = False
 
     duration_seconds = 0
@@ -244,7 +262,12 @@ def get_daily_attendance_summary(employee, target_date, preloaded_data=None):
         status = "upcoming"
         status_label = "Upcoming"
         status_badge_class = "badge-muted"
-        if holiday_work_approved:
+        if field_work_info:
+            status = "field_work"
+            loc = field_work_info.get("location")
+            status_label = f"Field Work ({loc})" if loc else "Field Work"
+            status_badge_class = "badge-field_work"
+        elif holiday_work_approved:
             status = "holiday_work"
             status_label = "Holiday Work"
             status_badge_class = "badge-info"
@@ -262,10 +285,23 @@ def get_daily_attendance_summary(employee, target_date, preloaded_data=None):
             status_badge_class = "badge-leave"
     elif first_punch:
         local_in_time = timezone.localtime(first_punch.timestamp).time()
-        if holiday_work_approved:
+        if field_work_info:
+            status = "field_work"
+            loc = field_work_info.get("location")
+            status_label = f"Field Work ({loc})" if loc else "Field Work"
+            status_badge_class = "badge-field_work"
+        elif holiday_work_approved:
             status = "holiday_work"
             status_label = "Holiday Work"
             status_badge_class = "badge-info"
+        elif is_saturday:
+            status = "weekend"
+            status_label = "Weekend"
+            status_badge_class = "badge-weekend"
+        elif holiday_name:
+            status = "holiday"
+            status_label = f"Holiday: {holiday_name}"
+            status_badge_class = "badge-holiday"
         elif regularized:
             status = "regularized"
             status_label = "Regularized"
@@ -280,10 +316,23 @@ def get_daily_attendance_summary(employee, target_date, preloaded_data=None):
             status_badge_class = "badge-warning"
     elif last_punch:
         # Only an evening punch was recorded, no morning check-in punch
-        if holiday_work_approved:
+        if field_work_info:
+            status = "field_work"
+            loc = field_work_info.get("location")
+            status_label = f"Field Work ({loc})" if loc else "Field Work"
+            status_badge_class = "badge-field_work"
+        elif holiday_work_approved:
             status = "holiday_work"
             status_label = "Holiday Work"
             status_badge_class = "badge-info"
+        elif is_saturday:
+            status = "weekend"
+            status_label = "Weekend"
+            status_badge_class = "badge-weekend"
+        elif holiday_name:
+            status = "holiday"
+            status_label = f"Holiday: {holiday_name}"
+            status_badge_class = "badge-holiday"
         elif regularized:
             status = "regularized"
             status_label = "Regularized"
@@ -292,6 +341,23 @@ def get_daily_attendance_summary(employee, target_date, preloaded_data=None):
             status = "late"
             status_label = "Missing Check-in"
             status_badge_class = "badge-warning"
+    elif holiday_work_approved:
+        status = "holiday_work"
+        status_label = "Holiday Work"
+        status_badge_class = "badge-info"
+    elif is_saturday:
+        status = "weekend"
+        status_label = "Weekend"
+        status_badge_class = "badge-weekend"
+    elif holiday_name:
+        status = "holiday"
+        status_label = f"Holiday: {holiday_name}"
+        status_badge_class = "badge-holiday"
+    elif field_work_info:
+        status = "field_work"
+        loc = field_work_info.get("location")
+        status_label = f"Field Work ({loc})" if loc else "Field Work"
+        status_badge_class = "badge-field_work"
     elif leave_info:
         status = "on_leave"
         status_label = f"Leave: {leave_info}"
@@ -300,18 +366,6 @@ def get_daily_attendance_summary(employee, target_date, preloaded_data=None):
         status = "regularized"
         status_label = "Regularized"
         status_badge_class = "badge-info"
-    elif holiday_work_approved:
-        status = "holiday_work"
-        status_label = "Holiday Work"
-        status_badge_class = "badge-info"
-    elif holiday_name:
-        status = "holiday"
-        status_label = f"Holiday: {holiday_name}"
-        status_badge_class = "badge-holiday"
-    elif is_saturday:
-        status = "weekend"
-        status_label = "Weekend"
-        status_badge_class = "badge-weekend"
     elif is_today:
         status = "not_checked_in"
         status_label = "Not Checked In"
@@ -337,6 +391,7 @@ def get_daily_attendance_summary(employee, target_date, preloaded_data=None):
         "status_label": status_label,
         "status_badge_class": status_badge_class,
         "leave_info": leave_info,
+        "field_work_info": field_work_info,
         "holiday_name": holiday_name,
         "holiday_work_approved": holiday_work_approved,
         "movement_info": movement_info,
@@ -384,7 +439,27 @@ def get_monthly_attendance_summary(employee, start_date, end_date):
         curr = max(l.start_date, start_date)
         l_end = min(l.end_date, end_date)
         while curr <= l_end:
-            leaves_by_date[curr] = l.leave_type.name
+            # Leave only applies to working days: exclude Saturdays and Public Holidays
+            if curr.weekday() != 5 and curr not in holidays:
+                leaves_by_date[curr] = l.leave_type.name
+            curr += timedelta(days=1)
+
+    # Bulk fetch approved field works
+    field_works_qs = FieldWorkRequest.objects.filter(
+        employee=employee,
+        start_date__lte=end_date,
+        end_date__gte=start_date,
+        status="approved",
+    )
+    field_works_by_date = {}
+    for fw in field_works_qs:
+        curr = max(fw.start_date, start_date)
+        fw_end = min(fw.end_date, end_date)
+        while curr <= fw_end:
+            field_works_by_date[curr] = {
+                "location": fw.location,
+                "reason": fw.reason,
+            }
             curr += timedelta(days=1)
 
     # Bulk fetch regularizations
@@ -449,6 +524,7 @@ def get_monthly_attendance_summary(employee, start_date, end_date):
         "punches_by_date": punches_by_date,
         "holidays": holidays,
         "leaves": leaves_by_date,
+        "field_works": field_works_by_date,
         "regularizations": regularizations,
         "holiday_works": holiday_works,
         "movements": movements_by_date,
@@ -460,6 +536,8 @@ def get_monthly_attendance_summary(employee, start_date, end_date):
     total_half_day = 0
     total_absent = 0
     total_leaves = 0
+    total_field_work = 0
+    total_holiday_work = 0
     total_work_seconds = 0
     total_overtime_seconds = 0
     today = date.today()
@@ -472,12 +550,17 @@ def get_monthly_attendance_summary(employee, start_date, end_date):
         if curr <= today:
             total_overtime_seconds += summary.get("overtime_seconds", 0)
             st = summary["status"]
-            if st in ("present", "short_hours", "regularized", "holiday_work"):
+            if st in ("present", "short_hours", "regularized", "field_work"):
                 total_present += 1
                 total_work_seconds += summary["duration_seconds"]
+                if st == "field_work":
+                    total_field_work += 1
             elif st == "late":
                 total_late += 1
                 total_present += 1
+                total_work_seconds += summary["duration_seconds"]
+            elif st == "holiday_work":
+                total_holiday_work += 1
                 total_work_seconds += summary["duration_seconds"]
             elif st == "half_day":
                 total_half_day += 1
@@ -498,10 +581,12 @@ def get_monthly_attendance_summary(employee, start_date, end_date):
     return {
         "days": days_summary,
         "total_present": total_present,
+        "total_holiday_work": total_holiday_work,
         "total_late": total_late,
         "total_half_day": total_half_day,
         "total_absent": total_absent,
         "total_leaves": total_leaves,
+        "total_field_work": total_field_work,
         "total_work_hours": total_work_hours,
         "total_overtime_hours": total_overtime_hours,
         "avg_daily_hours": avg_daily_hours,
@@ -539,6 +624,14 @@ def get_today_team_attendance_summary():
         ).select_related("leave_type")
     }
 
+    # Fetch today's field works
+    today_field_works = {
+        fw.employee_id: fw.location or "Field Work"
+        for fw in FieldWorkRequest.objects.filter(
+            start_date__lte=today, end_date__gte=today, status="approved"
+        )
+    }
+
     # Fetch today's public holiday
     holiday = PublicHoliday.objects.filter(date=today).first()
     holiday_name = holiday.name if holiday else None
@@ -546,6 +639,7 @@ def get_today_team_attendance_summary():
 
     present_list = []
     late_list = []
+    field_work_list = []
     leave_list = []
     not_in_list = []
 
@@ -556,7 +650,14 @@ def get_today_team_attendance_summary():
 
         is_emp_holiday = holiday and holiday.applies_to(emp)
 
-        if first_p:
+        if emp.id in today_field_works:
+            field_work_list.append({
+                "id": emp.id,
+                "name": emp.get_full_name() or emp.username,
+                "department": emp.department or "—",
+                "location": today_field_works[emp.id],
+            })
+        elif first_p:
             local_in = timezone.localtime(first_p.timestamp).time()
             in_time_str = local_in.strftime("%I:%M %p")
             out_time_str = timezone.localtime(last_p.timestamp).strftime("%I:%M %p") if last_p else "—"
@@ -604,13 +705,15 @@ def get_today_team_attendance_summary():
         "holiday_name": holiday_name,
         "is_saturday": is_saturday,
         "total_active": len(active_employees),
-        "present_count": len(present_list) + len(late_list),
+        "present_count": len(present_list) + len(late_list) + len(field_work_list),
         "on_time_count": len(present_list),
         "late_count": len(late_list),
+        "field_work_count": len(field_work_list),
         "leave_count": len(leave_list),
         "not_in_count": len(not_in_list),
         "present_employees": present_list,
         "late_employees": late_list,
+        "field_work_employees": field_work_list,
         "leave_employees": leave_list,
         "not_in_employees": not_in_list,
     }

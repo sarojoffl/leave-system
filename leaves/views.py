@@ -26,8 +26,8 @@ from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import inch
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle, HRFlowable
 
-from .models import AttendanceLog, AttendanceRequest, HolidayWorkRequest, LeaveBalance, LeaveRequest, LeaveType, StaffMovement, StaffMovementAssistant, StaffMovementStop
-from .permissions import manager_required
+from .models import AttendanceLog, AttendanceRequest, FieldWorkRequest, HolidayWorkRequest, LeaveBalance, LeaveRequest, LeaveType, StaffMovement, StaffMovementAssistant, StaffMovementStop
+from .permissions import manager_required, manager_or_proxy_required
 
 logger = logging.getLogger(__name__)
 from leaves.bs_convert import (
@@ -64,6 +64,13 @@ def _ceo_recipients(exclude_user_id=None):
     if exclude_user_id is not None:
         qs = qs.exclude(id=exclude_user_id)
     return list(qs.values_list('email', flat=True))
+
+
+def _is_proxy_logger(user):
+    """Return True if user is configured as a proxy logger in settings."""
+    if not user or not user.is_authenticated:
+        return False
+    return user.username in getattr(settings, "STAFF_MOVEMENT_PROXY_LOGGER_USERNAMES", [])
 
 
 # ---------------------------------------------------------------------------
@@ -398,19 +405,32 @@ def send_leave_notification_email(leave_request, action_type):
 
 
 def send_day_request_notification_email(day_request, action_type, label):
-    """Notification email for AttendanceRequest / HolidayWorkRequest."""
+    """Notification email for AttendanceRequest / HolidayWorkRequest / FieldWorkRequest."""
     subject = ""
     message = ""
     recipient_list = []
 
     employee_name = day_request.employee.get_full_name() or day_request.employee.username
 
+    if hasattr(day_request, 'date'):
+        date_str = str(day_request.date)
+    else:
+        if day_request.start_date == day_request.end_date:
+            date_str = str(day_request.start_date)
+        else:
+            date_str = f"{day_request.start_date} to {day_request.end_date}"
+
+    extra_info = ""
+    if hasattr(day_request, 'location') and day_request.location:
+        extra_info = f"- Location: {day_request.location}\n"
+
     if action_type == 'requested':
         subject = f"New {label} Request from {employee_name}"
         message = (
             f"Dear CEO,\n\n"
             f"{employee_name} has submitted a new {label.lower()} request:\n"
-            f"- Date: {day_request.date}\n"
+            f"- Date: {date_str}\n"
+            f"{extra_info}"
             f"- Reason: {day_request.reason}\n\n"
             f"Please log in to the portal to review and decide on this request."
         )
@@ -421,7 +441,7 @@ def send_day_request_notification_email(day_request, action_type, label):
         subject = f"{label} Request {status_label.capitalize()}"
         message = (
             f"Dear {employee_name},\n\n"
-            f"Your {label.lower()} request for {day_request.date} has been {status_label}.\n"
+            f"Your {label.lower()} request for {date_str} has been {status_label}.\n"
             f"CEO Note: {day_request.decision_note or 'No additional note'}\n\n"
             f"Thank you."
         )
@@ -566,11 +586,13 @@ def my_leaves(request):
 
     attendance_requests = AttendanceRequest.objects.filter(employee=request.user)
     holiday_work_requests = HolidayWorkRequest.objects.filter(employee=request.user)
+    field_work_requests = FieldWorkRequest.objects.filter(employee=request.user)
 
     context = {
         "leaves": leaves,
         "attendance_requests": attendance_requests,
         "holiday_work_requests": holiday_work_requests,
+        "field_work_requests": field_work_requests,
         "today": date.today(),
     }
 
@@ -729,10 +751,11 @@ def approvals(request):
     })
 
 
-@manager_required
+@manager_or_proxy_required
 @require_POST
 def approve_leave(request, id):
     tab = request.POST.get("tab", "leave")
+    next_url = request.POST.get("next", "")
 
     with transaction.atomic():
         leave = get_object_or_404(
@@ -756,13 +779,17 @@ def approve_leave(request, id):
         f"Leave request for {leave.employee.get_full_name() or leave.employee.username} approved."
     )
     send_leave_notification_email(leave, 'approved')
+    if next_url:
+        return redirect(next_url)
     return redirect(f"{reverse('approvals')}?tab={tab}")
 
 
-@manager_required
+@manager_or_proxy_required
 @require_POST
 def reject_leave(request, id):
     tab = request.POST.get("tab", "leave")
+    next_url = request.POST.get("next", "")
+    redirect_url = next_url if next_url else f"{reverse('approvals')}?tab={tab}"
 
     with transaction.atomic():
         leave = get_object_or_404(LeaveRequest.objects.select_for_update(), id=id)
@@ -782,7 +809,7 @@ def reject_leave(request, id):
         elif leave.status == "approved":
             if leave.end_date < date.today():
                 messages.error(request, "This leave has already finished and can no longer be revoked.")
-                return redirect(f"{reverse('approvals')}?tab={tab}")
+                return redirect(redirect_url)
 
             leave.status = "rejected"
             leave.decided_at = timezone.now()
@@ -805,7 +832,7 @@ def reject_leave(request, id):
         else:
             messages.error(request, "Cannot reject/revoke this request.")
 
-    return redirect(f"{reverse('approvals')}?tab={tab}")
+    return redirect(redirect_url)
 
 
 # ---------------------------------------------------------------------------
@@ -955,34 +982,52 @@ def _get_reports_data(today=None):
             "avg_per_person": round(total_days / emp_count, 1) if emp_count else 0,
         })
 
-    # Leave type breakdown — use DB aggregation
-    leave_type_breakdown = []
-    for lt in LeaveType.objects.all():
-        qs = LeaveRequest.objects.filter(leave_type=lt)
-        days_taken = sum(l.days for l in qs.filter(status="approved"))
-        leave_type_breakdown.append({
-            "name": lt.name,
-            "requests": qs.count(),
-            "days_taken": days_taken,
-            "pending": qs.filter(status="pending").count(),
-        })
-
-    # Monthly trend — aggregate working leave days by exact BS month
-    from leaves.bs_convert import ad_to_bs, bs_month_name
+    from leaves.bs_convert import ad_to_bs, bs_month_name, bs_to_ad, _BS
     from datetime import timedelta
+    from leaves.models import PublicHoliday
 
     bs_y_today, bs_m_today, _ = ad_to_bs(today)
 
-    monthly_qs = LeaveRequest.objects.filter(
-        status="approved",
-    ).select_related("employee").only("start_date", "end_date", "employee__gender")
-    monthly_days_map = {m: 0 for m in range(1, 13)}
+    # Pre-filter to current BS year's AD date range so we don't scan all years
+    _year_start = bs_to_ad(bs_y_today, 1, 1)
+    _year_end = bs_to_ad(bs_y_today, 12, _BS.get(bs_y_today, [30] * 12)[11])
 
-    from leaves.models import PublicHoliday
     all_holidays = list(PublicHoliday.objects.all())
 
+    monthly_qs = list(
+        LeaveRequest.objects.filter(
+            status="approved",
+            end_date__gte=_year_start,
+            start_date__lte=_year_end,
+        )
+        .exclude(employee__department__isnull=True)
+        .exclude(employee__department="")
+        .select_related("employee", "leave_type")
+        .only("start_date", "end_date", "leave_type_id", "employee__gender", "employee__department")
+    )
+
+    # Leave type breakdown — aggregated fast in memory using the year's leaves
+    leave_types = list(LeaveType.objects.all())
+    req_counts = dict(
+        LeaveRequest.objects.exclude(employee__department__isnull=True)
+        .exclude(employee__department="")
+        .values("leave_type_id")
+        .annotate(c=Count("id"))
+        .values_list("leave_type_id", "c")
+    )
+    pending_counts = dict(
+        LeaveRequest.objects.filter(status="pending")
+        .exclude(employee__department__isnull=True)
+        .exclude(employee__department="")
+        .values("leave_type_id")
+        .annotate(c=Count("id"))
+        .values_list("leave_type_id", "c")
+    )
+
+    days_by_lt = {}
+    monthly_days_map = {m: 0 for m in range(1, 13)}
+
     for l in monthly_qs:
-        # Build employee-specific holiday date set
         emp_holidays = set(h.date for h in all_holidays if h.applies_to(l.employee))
         curr = l.start_date
         while curr <= l.end_date:
@@ -991,9 +1036,20 @@ def _get_reports_data(today=None):
                     bs_y, bs_m, _ = ad_to_bs(curr)
                     if bs_y == bs_y_today:
                         monthly_days_map[bs_m] = monthly_days_map.get(bs_m, 0) + 1
+                        days_by_lt[l.leave_type_id] = days_by_lt.get(l.leave_type_id, 0) + 1
                 except (ValueError, AttributeError):
                     pass
             curr += timedelta(days=1)
+
+    leave_type_breakdown = [
+        {
+            "name": lt.name,
+            "requests": req_counts.get(lt.id, 0),
+            "days_taken": days_by_lt.get(lt.id, 0),
+            "pending": pending_counts.get(lt.id, 0),
+        }
+        for lt in leave_types
+    ]
 
     monthly_days = [monthly_days_map[m] for m in range(1, 13)]
 
@@ -1014,12 +1070,22 @@ def _get_reports_data(today=None):
 # ---------------------------------------------------------------------------
 
 def _get_comp_off_data(today=None):
-    from leaves.bs_convert import ad_to_bs, bs_month_name
+    from leaves.bs_convert import ad_to_bs, bs_month_name, bs_to_ad, _BS
 
     today = today or date.today()
     bs_y_today, bs_m_today, _ = ad_to_bs(today)
+    _year_start = bs_to_ad(bs_y_today, 1, 1)
+    _year_end = bs_to_ad(bs_y_today, 12, _BS.get(bs_y_today, [30] * 12)[11])
 
-    approved = HolidayWorkRequest.objects.filter(status="approved").select_related("employee")
+    approved = (
+        HolidayWorkRequest.objects.filter(
+            status="approved",
+            date__range=(_year_start, _year_end),
+        )
+        .exclude(employee__department__isnull=True)
+        .exclude(employee__department="")
+        .select_related("employee")
+    )
 
     monthly_map = {m: 0 for m in range(1, 13)}
     per_employee = {}
@@ -1063,12 +1129,22 @@ def _get_comp_off_data(today=None):
 
 
 def _get_monthly_employee_leave_stats(bs_year, bs_month):
-    from leaves.bs_convert import ad_to_bs, bs_month_name
+    from leaves.bs_convert import ad_to_bs, bs_month_name, bs_to_ad, _BS
     from datetime import timedelta
     from leaves.models import PublicHoliday
 
+    total_month_days = _BS.get(bs_year, [30] * 12)[bs_month - 1]
+    month_start = bs_to_ad(bs_year, bs_month, 1)
+    month_end = bs_to_ad(bs_year, bs_month, total_month_days)
+
     approved_leaves = (
-        LeaveRequest.objects.filter(status="approved")
+        LeaveRequest.objects.filter(
+            status="approved",
+            end_date__gte=month_start,
+            start_date__lte=month_end,
+        )
+        .exclude(employee__department__isnull=True)
+        .exclude(employee__department="")
         .select_related("employee", "leave_type")
         .order_by("employee__first_name", "employee__username")
     )
@@ -1164,21 +1240,34 @@ def employee_leave_stats_api(request):
 def _get_staff_movement_reports_data(bs_year, bs_month):
     from leaves.bs_convert import ad_to_bs, bs_month_name
 
-    movements = StaffMovement.objects.filter(is_cancelled=False).select_related("employee").prefetch_related("assistant_links__employee")
+    # Pre-compute AD date bounds for the requested BS year and month
+    year_start = bs_to_ad(bs_year, 1, 1)
+    year_end = bs_to_ad(bs_year, 12, _BS.get(bs_year, [30] * 12)[11])
+    total_month_days = _BS.get(bs_year, [30] * 12)[bs_month - 1]
+    month_start = bs_to_ad(bs_year, bs_month, 1)
+    month_end = bs_to_ad(bs_year, bs_month, total_month_days)
+
+    # Year movements — only used for the bar chart counts (no prefetch needed)
+    year_movements = StaffMovement.objects.filter(
+        is_cancelled=False,
+        date__gte=year_start,
+        date__lte=year_end,
+    ).values_list("date", flat=True)
 
     monthly_counts = {m: 0 for m in range(1, 13)}
-    month_movements = []
-
-    for m in movements:
+    for d in year_movements:
         try:
-            bs_y, bs_m, _ = ad_to_bs(m.date)
+            _, bs_m, _ = ad_to_bs(d)
+            monthly_counts[bs_m] += 1
         except (ValueError, AttributeError):
             continue
 
-        if bs_y == bs_year:
-            monthly_counts[bs_m] += 1
-            if bs_m == bs_month:
-                month_movements.append(m)
+    # Month movements — full objects needed for breakdown
+    month_movements = list(StaffMovement.objects.filter(
+        is_cancelled=False,
+        date__gte=month_start,
+        date__lte=month_end,
+    ).select_related("employee").prefetch_related("assistant_links__employee"))
 
     max_visits = max(monthly_counts.values()) or 1
     movement_monthly_trend = [{
@@ -1217,6 +1306,8 @@ def _get_staff_movement_reports_data(bs_year, bs_month):
 
     per_emp_map = {}
     for m in month_movements:
+        if not m.employee.department:
+            continue
         # Count primary employee
         emp_id = m.employee_id
         if emp_id not in per_emp_map:
@@ -1231,6 +1322,8 @@ def _get_staff_movement_reports_data(bs_year, bs_month):
 
         # Count each assistant as well
         for asst in m.assistant_links.all():
+            if not asst.employee.department:
+                continue
             asst_id = asst.employee_id
             if asst_id not in per_emp_map:
                 per_emp_map[asst_id] = {
@@ -1291,7 +1384,46 @@ def _get_attendance_reports_data(bs_year, bs_month):
 
     active_employees = list(
         User.objects.filter(is_active=True)
+        .exclude(department__isnull=True)
+        .exclude(department="")
         .order_by("department", "first_name", "username")
+    )
+
+    from leaves.models import PublicHoliday, HolidayWorkRequest
+    from django.db.models import Count
+    month_holidays = list(
+        PublicHoliday.objects.filter(date__range=(month_start_ad, month_end_ad))
+    )
+    month_holiday_dates = set(h.date for h in month_holidays)
+
+    month_days = total_bs_days
+    month_saturdays = 0
+    month_working_days = 0
+    elapsed_working_days = 0
+    curr = month_start_ad
+    while curr <= month_end_ad:
+        if curr.weekday() == 5:
+            month_saturdays += 1
+        elif curr not in month_holiday_dates:
+            month_working_days += 1
+            if curr <= today:
+                elapsed_working_days += 1
+        curr += timedelta(days=1)
+
+    if today > month_end_ad:
+        elapsed_working_days = month_working_days
+    elif today < month_start_ad:
+        elapsed_working_days = 0
+
+    is_current_month = (month_start_ad <= today <= month_end_ad)
+    month_holidays_count = len(month_holiday_dates)
+    active_employee_count = len(active_employees)
+
+    holiday_work_counts = dict(
+        HolidayWorkRequest.objects.filter(
+            date__range=(month_start_ad, month_end_ad),
+            status="approved"
+        ).values("employee_id").annotate(c=Count("id")).values_list("employee_id", "c")
     )
 
     employee_att_stats = []
@@ -1325,10 +1457,19 @@ def _get_attendance_reports_data(bs_year, bs_month):
         emp_name = emp.get_full_name() or emp.username
         dept_name = emp.department or "General / Unassigned"
 
+        emp_holidays = set(h.date for h in month_holidays if h.applies_to(emp))
+        working_days = 0
+        curr = month_start_ad
+        while curr <= month_end_ad:
+            if curr.weekday() != 5 and curr not in emp_holidays:
+                working_days += 1
+            curr += timedelta(days=1)
+
         emp_stat = {
             "id": emp.id,
             "name": emp_name,
             "department": dept_name,
+            "total_working_days": working_days,
             "present_days": summary["total_present"],
             "late_count": summary["total_late"],
             "work_hours": summary["total_work_hours"],
@@ -1337,6 +1478,7 @@ def _get_attendance_reports_data(bs_year, bs_month):
             "leaves": summary["total_leaves"],
             "absences": summary["total_absent"],
             "missing_punches": missing_count,
+            "holiday_work": holiday_work_counts.get(emp.id, 0),
         }
         employee_att_stats.append(emp_stat)
 
@@ -1400,10 +1542,26 @@ def _get_attendance_reports_data(bs_year, bs_month):
         })
     dept_attendance_summary.sort(key=lambda x: -x["present_days"])
 
-    employee_att_stats.sort(key=lambda x: (-x["late_count"], -x["present_days"]))
+    employee_att_stats.sort(key=lambda x: x["name"].lower())
 
     total_team_work_hours = round(total_team_work_hours, 1)
     total_team_ot_hours = round(total_team_ot_hours, 1)
+
+    avg_present_days_per_emp = (
+        round(total_team_present / active_employee_count, 1) if active_employee_count else 0.0
+    )
+    team_avg_daily_hours = (
+        round(total_team_work_hours / total_team_present, 1) if total_team_present else 0.0
+    )
+
+    bench_days = (
+        elapsed_working_days if is_current_month else (month_working_days if today > month_end_ad else 0)
+    )
+    expected_person_days = bench_days * active_employee_count
+    if expected_person_days > 0:
+        team_attendance_rate = round(min(100.0, (total_team_present / expected_person_days) * 100), 1)
+    else:
+        team_attendance_rate = 0.0
 
     # 12-month BS attendance trend
     monthly_present_counts = {m: 0 for m in range(1, 13)}
@@ -1480,6 +1638,16 @@ def _get_attendance_reports_data(bs_year, bs_month):
         "total_team_leaves": total_team_leaves,
         "total_team_absent": total_team_absent,
         "total_team_missing": total_team_missing,
+        "month_days": month_days,
+        "month_working_days": month_working_days,
+        "month_saturdays": month_saturdays,
+        "month_holidays_count": month_holidays_count,
+        "elapsed_working_days": elapsed_working_days,
+        "is_current_month": is_current_month,
+        "active_employee_count": active_employee_count,
+        "avg_present_days_per_emp": avg_present_days_per_emp,
+        "team_attendance_rate": team_attendance_rate,
+        "team_avg_daily_hours": team_avg_daily_hours,
         "dept_attendance_summary": dept_attendance_summary,
         "employee_att_stats": employee_att_stats,
         "attendance_monthly_trend": attendance_monthly_trend,
@@ -1487,8 +1655,12 @@ def _get_attendance_reports_data(bs_year, bs_month):
     }
 
 
-@manager_required
+@login_required
 def attendance_reports_api(request):
+    is_staff_movement_admin = _is_proxy_logger(request.user)
+    if not (request.user.has_management_access or is_staff_movement_admin):
+        raise PermissionDenied("You don't have permission to view attendance stats.")
+
     today = date.today()
     from leaves.bs_convert import ad_to_bs
     bs_y_today, bs_m_today, _ = ad_to_bs(today)
@@ -1511,7 +1683,7 @@ def attendance_reports_api(request):
 
 @login_required
 def movement_stats_api(request):
-    is_staff_movement_admin = request.user.username in getattr(settings, "STAFF_MOVEMENT_PROXY_LOGGER_USERNAMES", [])
+    is_staff_movement_admin = _is_proxy_logger(request.user)
     if not (request.user.has_management_access or is_staff_movement_admin):
         raise PermissionDenied("You don't have permission to view staff movement stats.")
 
@@ -1537,9 +1709,9 @@ def movement_stats_api(request):
 
 @login_required
 def reports(request):
-    is_staff_movement_admin = request.user.username in getattr(settings, "STAFF_MOVEMENT_PROXY_LOGGER_USERNAMES", [])
+    is_staff_movement_admin = _is_proxy_logger(request.user)
     can_view_leave_reports = request.user.has_management_access
-    can_view_attendance_reports = request.user.has_management_access
+    can_view_attendance_reports = request.user.has_management_access or is_staff_movement_admin
     can_view_movement_reports = can_view_leave_reports or is_staff_movement_admin
 
     if not (can_view_leave_reports or can_view_movement_reports or can_view_attendance_reports):
@@ -1555,48 +1727,99 @@ def reports(request):
     elif active_tab not in ("leave", "movement", "attendance"):
         active_tab = "leave" if can_view_leave_reports else "movement"
 
-    department_usage, leave_type_breakdown, monthly_trend, bs_year = _get_reports_data()
-    comp_off_monthly_trend, comp_off_by_employee, total_comp_off_days = _get_comp_off_data()
-
     today = date.today()
     from leaves.bs_convert import ad_to_bs
     bs_y_today, bs_m_today, _ = ad_to_bs(today)
 
-    try:
-        stats_bs_month = int(request.GET.get("stats_month", bs_m_today))
-        if stats_bs_month < 1 or stats_bs_month > 12:
+    # ── Leave tab ──────────────────────────────────────────────────────────
+    if active_tab == "leave":
+        department_usage, leave_type_breakdown, monthly_trend, bs_year = _get_reports_data()
+        comp_off_monthly_trend, comp_off_by_employee, total_comp_off_days = _get_comp_off_data()
+
+        try:
+            stats_bs_month = int(request.GET.get("stats_month", bs_m_today))
+            if stats_bs_month < 1 or stats_bs_month > 12:
+                stats_bs_month = bs_m_today
+        except ValueError:
             stats_bs_month = bs_m_today
-    except ValueError:
-        stats_bs_month = bs_m_today
 
-    try:
-        stats_bs_year = int(request.GET.get("stats_year", bs_y_today))
-    except ValueError:
-        stats_bs_year = bs_y_today
+        try:
+            stats_bs_year = int(request.GET.get("stats_year", bs_y_today))
+        except ValueError:
+            stats_bs_year = bs_y_today
 
-    stats_data = _get_monthly_employee_leave_stats(stats_bs_year, stats_bs_month)
+        stats_data = _get_monthly_employee_leave_stats(stats_bs_year, stats_bs_month)
 
-    comp_off_filter = request.GET.get("comp_off", "unpaid")
-    comp_off_qs = (
-        HolidayWorkRequest.objects.filter(status="approved")
-        .select_related("employee")
-        .order_by("-date")
-    )
-    if comp_off_filter == "unpaid":
-        comp_off_qs = comp_off_qs.filter(comp_off_paid=False)
-    elif comp_off_filter == "paid":
-        comp_off_qs = comp_off_qs.filter(comp_off_paid=True)
+        comp_off_filter = request.GET.get("comp_off", "unpaid")
+        comp_off_qs = (
+            HolidayWorkRequest.objects.filter(status="approved")
+            .exclude(employee__department__isnull=True)
+            .exclude(employee__department="")
+            .select_related("employee")
+            .order_by("-date")
+        )
+        if comp_off_filter == "unpaid":
+            comp_off_qs = comp_off_qs.filter(comp_off_paid=False)
+        elif comp_off_filter == "paid":
+            comp_off_qs = comp_off_qs.filter(comp_off_paid=True)
 
-    comp_off_records = [{
-        "id": h.id,
-        "employee_name": h.employee.get_full_name() or h.employee.username,
-        "date": h.date,
-        "date_bs": h.date_bs,
-        "comp_off_days": 2,
-        "paid": h.comp_off_paid,
-        "paid_at": h.comp_off_paid_at,
-    } for h in comp_off_qs]
+        comp_off_records = [{
+            "id": h.id,
+            "employee_name": h.employee.get_full_name() or h.employee.username,
+            "date": h.date,
+            "date_bs": h.date_bs,
+            "comp_off_days": 2,
+            "paid": h.comp_off_paid,
+            "paid_at": h.comp_off_paid_at,
+        } for h in comp_off_qs]
 
+        ctx = {
+            "active_tab": active_tab,
+            "can_view_leave_reports": can_view_leave_reports,
+            "can_view_attendance_reports": can_view_attendance_reports,
+            "can_view_movement_reports": can_view_movement_reports,
+            "department_usage": department_usage,
+            "leave_type_breakdown": leave_type_breakdown,
+            "monthly_trend": monthly_trend,
+            "bs_year": bs_year,
+            "comp_off_monthly_trend": comp_off_monthly_trend,
+            "comp_off_by_employee": comp_off_by_employee,
+            "comp_off_records": comp_off_records,
+            "comp_off_filter": comp_off_filter,
+            "total_comp_off_days": total_comp_off_days,
+        }
+        ctx.update(stats_data)
+        return render(request, "leaves/reports.html", ctx)
+
+    # ── Attendance tab ─────────────────────────────────────────────────────
+    if active_tab == "attendance":
+        try:
+            att_bs_month = int(request.GET.get("att_month", bs_m_today))
+            if att_bs_month < 1 or att_bs_month > 12:
+                att_bs_month = bs_m_today
+        except ValueError:
+            att_bs_month = bs_m_today
+
+        try:
+            att_bs_year = int(request.GET.get("att_year", bs_y_today))
+        except ValueError:
+            att_bs_year = bs_y_today
+
+        attendance_reports_data = _get_attendance_reports_data(att_bs_year, att_bs_month)
+
+        ctx = {
+            "active_tab": active_tab,
+            "can_view_leave_reports": can_view_leave_reports,
+            "can_view_attendance_reports": can_view_attendance_reports,
+            "can_view_movement_reports": can_view_movement_reports,
+            # Attendance data
+            "att_bs_year": att_bs_year,
+            "att_bs_month": att_bs_month,
+        }
+        ctx.update(attendance_reports_data)
+        return render(request, "leaves/reports.html", ctx)
+
+    # ── Movement tab (default fallback) ───────────────────────────────────
     try:
         mov_bs_month = int(request.GET.get("mov_month", bs_m_today))
         if mov_bs_month < 1 or mov_bs_month > 12:
@@ -1611,39 +1834,13 @@ def reports(request):
 
     movement_reports_data = _get_staff_movement_reports_data(mov_bs_year, mov_bs_month)
 
-    try:
-        att_bs_month = int(request.GET.get("att_month", bs_m_today))
-        if att_bs_month < 1 or att_bs_month > 12:
-            att_bs_month = bs_m_today
-    except ValueError:
-        att_bs_month = bs_m_today
-
-    try:
-        att_bs_year = int(request.GET.get("att_year", bs_y_today))
-    except ValueError:
-        att_bs_year = bs_y_today
-
-    attendance_reports_data = _get_attendance_reports_data(att_bs_year, att_bs_month)
-
     ctx = {
         "active_tab": active_tab,
         "can_view_leave_reports": can_view_leave_reports,
         "can_view_attendance_reports": can_view_attendance_reports,
         "can_view_movement_reports": can_view_movement_reports,
-        "department_usage": department_usage,
-        "leave_type_breakdown": leave_type_breakdown,
-        "monthly_trend": monthly_trend,
-        "bs_year": bs_year,
-        "comp_off_monthly_trend": comp_off_monthly_trend,
-        "comp_off_by_employee": comp_off_by_employee,
-        "comp_off_records": comp_off_records,
-        "comp_off_filter": comp_off_filter,
-        "total_comp_off_days": total_comp_off_days,
     }
-    ctx.update(stats_data)
     ctx.update(movement_reports_data)
-    ctx.update(attendance_reports_data)
-
     return render(request, "leaves/reports.html", ctx)
 
 
@@ -1670,6 +1867,161 @@ def toggle_comp_off_paid(request, id):
 
     filter_param = request.POST.get("comp_off_filter", "unpaid")
     return redirect(f"{reverse('reports')}?comp_off={filter_param}")
+
+
+@login_required
+def export_attendance_excel(request):
+    """Export monthly employee attendance summary as an Excel (.xlsx) file with only requested columns."""
+    is_staff_movement_admin = _is_proxy_logger(request.user)
+    if not (request.user.has_management_access or is_staff_movement_admin):
+        raise PermissionDenied("You don't have permission to export attendance data.")
+
+    from leaves.bs_convert import ad_to_bs, bs_month_name
+    today = date.today()
+    bs_y_today, bs_m_today, _ = ad_to_bs(today)
+
+    try:
+        att_month = int(request.GET.get("att_month", bs_m_today))
+        if att_month < 1 or att_month > 12:
+            att_month = bs_m_today
+    except ValueError:
+        att_month = bs_m_today
+
+    try:
+        att_year = int(request.GET.get("att_year", bs_y_today))
+    except ValueError:
+        att_year = bs_y_today
+
+    data = _get_attendance_reports_data(att_year, att_month)
+    month_label = f"{bs_month_name(att_month)} {att_year}"
+
+    from django.http import HttpResponse
+
+    try:
+        import openpyxl
+        from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
+        from openpyxl.utils import get_column_letter
+
+        wb = openpyxl.Workbook()
+        ws = wb.active
+        ws.title = "Monthly Attendance"
+
+        # Style helpers
+        header_fill = PatternFill("solid", fgColor="1E3A5F")
+        header_font = Font(bold=True, color="FFFFFF", size=11)
+        thin = Side(style="thin", color="CCCCCC")
+        cell_border = Border(left=thin, right=thin, top=thin, bottom=thin)
+        center = Alignment(horizontal="center", vertical="center")
+        left = Alignment(horizontal="left", vertical="center")
+
+        # Title row
+        ws.merge_cells("A1:H1")
+        title_cell = ws["A1"]
+        title_cell.value = f"Monthly Attendance Report — {month_label}"
+        title_cell.font = Font(bold=True, size=13, color="1E3A5F")
+        title_cell.alignment = center
+        ws.row_dimensions[1].height = 28
+
+        # Headers requested: sn, name, total working days, present_days, absences, leaves, late_count, holiday work
+        headers = [
+            "SN",
+            "Name",
+            "Total Working Days",
+            "Present Days",
+            "Absences",
+            "Leaves",
+            "Late Count",
+            "Holiday Work",
+        ]
+        for col_idx, header in enumerate(headers, start=1):
+            cell = ws.cell(row=2, column=col_idx, value=header)
+            cell.font = header_font
+            cell.fill = header_fill
+            cell.alignment = center
+            cell.border = cell_border
+        ws.row_dimensions[2].height = 24
+
+        # Data rows
+        alt_fill = PatternFill("solid", fgColor="F8FAFC")
+        for sn, emp in enumerate(data["employee_att_stats"], start=1):
+            row_idx = sn + 2
+            row_fill = alt_fill if (sn % 2 == 0) else None
+
+            values = [
+                sn,
+                emp["name"],
+                emp.get("total_working_days", 0),
+                emp.get("present_days", 0),
+                emp.get("absences", 0),
+                emp.get("leaves", 0),
+                emp.get("late_count", 0),
+                emp.get("holiday_work", 0),
+            ]
+            for col_idx, val in enumerate(values, start=1):
+                cell = ws.cell(row=row_idx, column=col_idx, value=val)
+                cell.border = cell_border
+                cell.alignment = left if col_idx == 2 else center
+                if row_fill:
+                    cell.fill = row_fill
+                # Subtle colour highlighting for notable attendance metrics
+                if col_idx == 5 and val and val > 0:  # Absences
+                    cell.font = Font(bold=True, color="DC2626")
+                elif col_idx == 7 and val and val > 0:  # Late count
+                    cell.font = Font(bold=True, color="B45309")
+                elif col_idx == 8 and val and val > 0:  # Holiday work
+                    cell.font = Font(bold=True, color="2563EB")
+            ws.row_dimensions[row_idx].height = 20
+
+        # Column widths
+        col_widths = [8, 26, 20, 16, 14, 14, 14, 16]
+        for i, w in enumerate(col_widths, start=1):
+            ws.column_dimensions[get_column_letter(i)].width = w
+
+        # Freeze header
+        ws.freeze_panes = "A3"
+
+        filename = f"attendance_{att_year}_{att_month:02d}.xlsx"
+        response = HttpResponse(
+            content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        )
+        response["Content-Disposition"] = f'attachment; filename="{filename}"'
+        wb.save(response)
+        return response
+
+    except ImportError:
+        # Fallback to standard library CSV if openpyxl is not installed on the server
+        import csv
+        filename = f"attendance_{att_year}_{att_month:02d}.csv"
+        response = HttpResponse(content_type="text/csv; charset=utf-8")
+        response["Content-Disposition"] = f'attachment; filename="{filename}"'
+        # Add UTF-8 BOM so Excel opens text/symbols properly
+        response.write('\ufeff')
+
+        writer = csv.writer(response)
+        writer.writerow([f"Monthly Attendance Report — {month_label}"])
+        writer.writerow([])
+        writer.writerow([
+            "SN",
+            "Name",
+            "Total Working Days",
+            "Present Days",
+            "Absences",
+            "Leaves",
+            "Late Count",
+            "Holiday Work",
+        ])
+        for sn, emp in enumerate(data["employee_att_stats"], start=1):
+            writer.writerow([
+                sn,
+                emp["name"],
+                emp.get("total_working_days", 0),
+                emp.get("present_days", 0),
+                emp.get("absences", 0),
+                emp.get("leaves", 0),
+                emp.get("late_count", 0),
+                emp.get("holiday_work", 0),
+            ])
+        return response
 
 
 @manager_required
@@ -1766,20 +2118,22 @@ _DAY_REQUEST_TAB_KEYS = {
 }
 
 
-@manager_required
+@manager_or_proxy_required
 @require_POST
 def decide_day_request(request, request_type, id, decision):
     default_tab = _DAY_REQUEST_TAB_KEYS.get(request_type, "leave")
     tab = request.POST.get("tab", default_tab)
+    next_url = request.POST.get("next", "")
+    redirect_url = next_url if next_url else f"{reverse('approvals')}?tab={tab}"
 
     model = _DAY_REQUEST_MODELS.get(request_type)
     if model is None:
         messages.error(request, "Invalid request type.")
-        return redirect(f"{reverse('approvals')}?tab={tab}")
+        return redirect(redirect_url)
 
     if decision not in _VALID_DAY_REQUEST_DECISIONS:
         messages.error(request, "Invalid decision.")
-        return redirect(f"{reverse('approvals')}?tab={tab}")
+        return redirect(redirect_url)
 
     # FIX: wrap in transaction + select_for_update to prevent double-decision
     with transaction.atomic():
@@ -1793,7 +2147,103 @@ def decide_day_request(request, request_type, id, decision):
     messages.success(request, f"{label} request {decision}.")
     send_day_request_notification_email(obj, decision, label)
 
-    return redirect(f"{reverse('approvals')}?tab={tab}")
+    return redirect(redirect_url)
+
+
+@login_required
+def apply_field_work(request):
+    is_proxy = _is_proxy_logger(request.user)
+    if request.user.role == 'ceo' or (not request.user.has_management_access and not is_proxy):
+        raise PermissionDenied("Field work management is reserved for Managers.")
+
+    active_employees = list(User.objects.filter(is_active=True).exclude(role="ceo").order_by("first_name", "username"))
+
+    if request.method == "POST":
+        errors = []
+        from_str = request.POST.get("start_date", "").strip()
+        to_str = request.POST.get("end_date", "").strip()
+        location = request.POST.get("location", "").strip()
+        reason = request.POST.get("reason", "").strip()
+        selected_emp_ids = request.POST.getlist("employee_ids")
+
+        if not from_str:
+            errors.append("Start date is required.")
+        if not to_str:
+            to_str = from_str  # single-day fallback
+
+        from_date = None
+        to_date = None
+        if from_str:
+            try:
+                from_date = datetime.strptime(from_str, "%Y-%m-%d").date()
+            except ValueError:
+                errors.append("Invalid start date format.")
+        if to_str:
+            try:
+                to_date = datetime.strptime(to_str, "%Y-%m-%d").date()
+            except ValueError:
+                errors.append("Invalid end date format.")
+
+        if from_date and to_date and to_date < from_date:
+            errors.append("End date cannot be earlier than start date.")
+
+        if not selected_emp_ids:
+            errors.append("Please select at least one staff member.")
+            target_users = []
+        else:
+            target_users = list(User.objects.filter(id__in=selected_emp_ids, is_active=True))
+            if not target_users:
+                errors.append("No valid staff members selected.")
+
+        if errors:
+            for e in errors:
+                messages.error(request, e)
+        else:
+            created_count = 0
+            with transaction.atomic():
+                for emp in target_users:
+                    FieldWorkRequest.objects.create(
+                        employee=emp,
+                        start_date=from_date,
+                        end_date=to_date,
+                        location=location,
+                        reason=reason or (f"Field work at {location}" if location else "Field work"),
+                        status="approved",
+                        decided_at=timezone.now(),
+                        decision_note="Assigned by proxy logger" if is_proxy and not request.user.has_management_access else "Assigned by manager",
+                    )
+                    created_count += 1
+
+            messages.success(request, f"Field work successfully logged and approved for {created_count} employee(s).")
+            return redirect("apply_field_work")
+
+    all_recent_field_works = FieldWorkRequest.objects.all().select_related("employee").order_by("-created_at")[:35]
+
+    return render(request, "leaves/apply_field_work.html", {
+        "is_manager": True,
+        "employees": active_employees,
+        "all_recent_field_works": all_recent_field_works,
+        "today": date.today(),
+    })
+
+
+@login_required
+@require_POST
+def cancel_field_work(request, id):
+    is_proxy = _is_proxy_logger(request.user)
+    if request.user.role == 'ceo' or (not request.user.has_management_access and not is_proxy):
+        raise PermissionDenied("Field work management is reserved for Managers.")
+
+    with transaction.atomic():
+        fw = get_object_or_404(FieldWorkRequest.objects.select_for_update(), id=id)
+        if fw.status in ("pending", "approved"):
+            fw.status = "cancelled"
+            fw.save(update_fields=["status"])
+            messages.success(request, "Field work entry cancelled.")
+        else:
+            messages.error(request, "This field work entry cannot be cancelled.")
+
+    return redirect(request.META.get("HTTP_REFERER", "apply_field_work"))
 
 
 # ---------------------------------------------------------------------------
@@ -2079,6 +2529,16 @@ def staff_movement(request):
                     client_q |= Q(client__icontains=term) | Q(stops__client__icontains=term)
                 movements = movements.filter(client_q).distinct()
 
+        filter_purpose = request.GET.get("purpose", "").strip().lower()
+        if filter_purpose == "main":
+            movements = movements.filter(
+                Q(purpose_type__in=["amc", "repair"]) | Q(stops__purpose_type__in=["amc", "repair"])
+            ).distinct()
+        elif filter_purpose in dict(StaffMovement.PURPOSE_CHOICES):
+            movements = movements.filter(
+                Q(purpose_type=filter_purpose) | Q(stops__purpose_type=filter_purpose)
+            ).distinct()
+
         movements_list = list(movements)
         client_terms_lower = [c.strip().lower() for c in filter_client.split(",") if c.strip()] if filter_client else []
         for m in movements_list:
@@ -2124,6 +2584,7 @@ def staff_movement(request):
             "filter_date_to_bs": filter_date_to_bs,
             "filter_employee_id": filter_employee_id,
             "filter_client": filter_client,
+            "filter_purpose": filter_purpose,
             "show_all": show_all,
             "is_manager": True,
         })
@@ -2459,6 +2920,16 @@ def staff_movement(request):
                         admin_client_q |= Q(client__icontains=term) | Q(stops__client__icontains=term)
                     admin_movements = admin_movements.filter(admin_client_q).distinct()
 
+            admin_filter_purpose = (request.GET.get("admin_purpose") or request.GET.get("purpose") or "").strip().lower()
+            if admin_filter_purpose == "main":
+                admin_movements = admin_movements.filter(
+                    Q(purpose_type__in=["amc", "repair"]) | Q(stops__purpose_type__in=["amc", "repair"])
+                ).distinct()
+            elif admin_filter_purpose in dict(StaffMovement.PURPOSE_CHOICES):
+                admin_movements = admin_movements.filter(
+                    Q(purpose_type=admin_filter_purpose) | Q(stops__purpose_type=admin_filter_purpose)
+                ).distinct()
+
             admin_movements_list = list(admin_movements)
             admin_terms_lower = [c.strip().lower() for c in admin_filter_client.split(",") if c.strip()] if admin_filter_client else []
             for m in admin_movements_list:
@@ -2497,6 +2968,7 @@ def staff_movement(request):
                 "admin_filter_date_to_bs": admin_filter_date_to_bs,
                 "admin_filter_employee_id": admin_filter_employee_id,
                 "admin_filter_client": admin_filter_client,
+                "admin_filter_purpose": admin_filter_purpose,
                 "admin_show_all": admin_show_all,
             })
 
@@ -3015,12 +3487,21 @@ def staff_movement_export_pdf(request):
     filter_employee_id = request.GET.get("employee") or request.GET.get("admin_employee")
     filter_client = (request.GET.get("client") or request.GET.get("admin_client") or "").strip()
     show_all = (request.GET.get("all") == "1") or (request.GET.get("admin_all") == "1")
+    filter_ids_raw = (request.GET.get("ids") or request.POST.get("ids") or "").strip()
+    filter_ids = []
+    if filter_ids_raw:
+        try:
+            filter_ids = [int(i.strip()) for i in filter_ids_raw.split(",") if i.strip()]
+        except ValueError:
+            filter_ids = []
 
     movements = StaffMovement.objects.all().select_related(
         "employee", "logged_by"
     ).prefetch_related("assistant_links__employee", "stops__department_works")
 
-    if not filter_date and not filter_date_from and not filter_date_to and not show_all and not filter_employee_id and not filter_client:
+    if filter_ids:
+        movements = movements.filter(id__in=filter_ids)
+    elif not filter_date and not filter_date_from and not filter_date_to and not show_all and not filter_employee_id and not filter_client:
         today = date.today()
         filter_date_from = today.strftime("%Y-%m-%d")
         filter_date_to = today.strftime("%Y-%m-%d")
@@ -3074,8 +3555,11 @@ def staff_movement_export_pdf(request):
                 pdf_client_q |= Q(client__icontains=term) | Q(stops__client__icontains=term)
             movements = movements.filter(pdf_client_q).distinct()
 
+    filter_purpose = (request.GET.get("purpose") or request.GET.get("admin_purpose") or ("all" if filter_ids else "main")).strip().lower()
+
     movements_list = list(movements)
     pdf_terms_lower = [c.strip().lower() for c in filter_client.split(",") if c.strip()] if filter_client else []
+    MAIN_PURPOSES = {"amc", "repair"}
     for m in movements_list:
         stops = list(m.stops.all())
         # Backfill stop-level in_time from parent movement for legacy records
@@ -3091,6 +3575,19 @@ def staff_movement_export_pdf(request):
             m.matching_stops = stops
             m.filtered_purpose = m.purpose or ""
 
+        # Determine purpose codes
+        m_purposes = set()
+        if m.purpose_type:
+            m_purposes.add(m.purpose_type)
+        for s in getattr(m, "matching_stops", []):
+            if s.purpose_type:
+                m_purposes.add(s.purpose_type)
+        if not m_purposes:
+            m_purposes.add("amc")
+
+        m.is_main_purpose = bool(m_purposes & MAIN_PURPOSES)
+        m.purpose_codes_str = " ".join(m_purposes)
+
     selected_employee = None
     if filter_employee_id:
         selected_employee = User.objects.filter(pk=filter_employee_id).first()
@@ -3101,6 +3598,7 @@ def staff_movement_export_pdf(request):
     context = {
         "movements": movements_list,
         "filter_client": filter_client,
+        "filter_purpose": filter_purpose,
         "filter_date": filter_date,
         "filter_date_obj": filter_date_obj,
         "filter_date_bs": filter_date_bs,
@@ -3139,7 +3637,7 @@ def my_attendance(request):
     except (ValueError, TypeError):
         bs_y, bs_m = bs_y_today, bs_m_today
 
-    is_manager = request.user.has_management_access
+    is_manager = request.user.has_management_access or _is_proxy_logger(request.user)
     target_employee = request.user
     emp_id = request.GET.get("employee_id")
     if is_manager and emp_id:
@@ -3207,8 +3705,10 @@ def my_attendance(request):
 
 
 @login_required
-@manager_required
 def team_attendance(request):
+    if not (request.user.has_management_access or _is_proxy_logger(request.user)):
+        raise PermissionDenied("You don't have permission to access team attendance.")
+
     today = date.today()
     date_str = request.GET.get("date")
     target_date = today
@@ -3275,7 +3775,8 @@ def attendance_day_detail_api(request):
         except ValueError:
             return JsonResponse({"success": False, "error": "Invalid date format"}, status=400)
 
-        if emp_id and (request.user.has_management_access or str(request.user.id) == str(emp_id)):
+        can_view_all = request.user.has_management_access or _is_proxy_logger(request.user)
+        if emp_id and (can_view_all or str(request.user.id) == str(emp_id)):
             employee = get_object_or_404(User, pk=emp_id)
         else:
             employee = request.user
@@ -3313,6 +3814,7 @@ def attendance_day_detail_api(request):
             "is_today": target_date == date.today(),
             "first_punch": bool(summary["first_punch"]),
             "leave_info": summary["leave_info"],
+            "field_work_info": summary.get("field_work_info"),
             "holiday_name": summary["holiday_name"],
             "holiday_work_approved": summary.get("holiday_work_approved", False),
             "movement_info": summary["movement_info"],
@@ -3321,3 +3823,84 @@ def attendance_day_detail_api(request):
     except Exception as e:
         logger.exception("Error in attendance_day_detail_api: %s", e)
         return JsonResponse({"success": False, "error": f"Server error: {str(e)}"}, status=500)
+
+
+@login_required
+def team_leave_requests(request):
+    """Read-only view for proxy loggers and managers to monitor all team leave & duty requests."""
+    if not (request.user.has_management_access or _is_proxy_logger(request.user)):
+        raise PermissionDenied("You don't have permission to access team leave requests.")
+
+    from django.db.models import Q
+    from accounts.models import User
+    from leaves.models import LeaveRequest, AttendanceRequest, HolidayWorkRequest, FieldWorkRequest, LeaveType
+
+    status_filter = request.GET.get("status", "all")
+    q = request.GET.get("q", "").strip()
+    leave_type_id = request.GET.get("leave_type", "")
+
+    leaves_qs = LeaveRequest.objects.select_related("employee", "leave_type").order_by("-created_at")
+    att_qs = AttendanceRequest.objects.select_related("employee").order_by("-created_at")
+    hol_qs = HolidayWorkRequest.objects.select_related("employee").order_by("-created_at")
+    fw_qs = FieldWorkRequest.objects.select_related("employee").order_by("-created_at")
+
+    if q:
+        user_filter = (
+            Q(employee__first_name__icontains=q)
+            | Q(employee__last_name__icontains=q)
+            | Q(employee__username__icontains=q)
+        )
+        leaves_qs = leaves_qs.filter(user_filter)
+        att_qs = att_qs.filter(user_filter)
+        hol_qs = hol_qs.filter(user_filter)
+        fw_qs = fw_qs.filter(user_filter)
+
+    if leave_type_id:
+        try:
+            leaves_qs = leaves_qs.filter(leave_type_id=int(leave_type_id))
+        except ValueError:
+            pass
+
+    if status_filter in ("pending", "approved", "rejected", "cancelled"):
+        leaves_qs = leaves_qs.filter(status=status_filter)
+        att_qs = att_qs.filter(status=status_filter)
+        hol_qs = hol_qs.filter(status=status_filter)
+        fw_qs = fw_qs.filter(status=status_filter)
+
+    from django.core.paginator import Paginator
+
+    # Per tab pagination: 20 per page
+    leaves_paginator = Paginator(leaves_qs, 20)
+    leaves_page_number = request.GET.get("page_leaves", 1)
+    leaves_page = leaves_paginator.get_page(leaves_page_number)
+
+    att_paginator = Paginator(att_qs, 20)
+    att_page_number = request.GET.get("page_att", 1)
+    att_page = att_paginator.get_page(att_page_number)
+
+    hol_paginator = Paginator(hol_qs, 20)
+    hol_page_number = request.GET.get("page_hol", 1)
+    hol_page = hol_paginator.get_page(hol_page_number)
+
+    fw_paginator = Paginator(fw_qs, 20)
+    fw_page_number = request.GET.get("page_fw", 1)
+    fw_page = fw_paginator.get_page(fw_page_number)
+
+    context = {
+        "leaves": leaves_page,
+        "leaves_count": leaves_paginator.count,
+        "attendance_requests": att_page,
+        "attendance_count": att_paginator.count,
+        "holiday_work_requests": hol_page,
+        "holiday_count": hol_paginator.count,
+        "field_work_requests": fw_page,
+        "fieldwork_count": fw_paginator.count,
+        "leave_types": LeaveType.objects.all(),
+        "selected_status": status_filter,
+        "selected_leave_type": int(leave_type_id) if leave_type_id.isdigit() else "",
+        "search_query": q,
+        "total_leaves_count": leaves_qs.count(),
+        "pending_leave_count": LeaveRequest.objects.filter(status="pending").count(),
+        "today": date.today(),
+    }
+    return render(request, "leaves/team_leave_requests.html", context)

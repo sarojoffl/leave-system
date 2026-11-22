@@ -12,20 +12,25 @@
 
   /* Status Colors */
   --color-success: #0a9450;
-  --color-success-bg: rgba(10, 148, 80, 0.08);
-  --color-success-border: rgba(10, 148, 80, 0.2);
-  --color-success-text: #0a9450;
+  --color-success-bg: rgba(10, 148, 80, 0.1);
+  --color-success-border: rgba(10, 148, 80, 0.25);
+  --color-success-text: #065f46;
 
   --color-warning: #b35f00;
-  --color-pending-bg: rgba(179, 95, 0, 0.08);
-  --color-pending-border: rgba(179, 95, 0, 0.25);
-  --color-pending-text: #b35f00;
+  --color-pending-bg: rgba(217, 119, 6, 0.1);
+  --color-pending-border: rgba(217, 119, 6, 0.25);
+  --color-pending-text: #92400e;
 
   --color-danger: #d6003d;
   --color-danger-dark: #b91c1c;
-  --color-rejected-bg: rgba(214, 0, 61, 0.08);
-  --color-rejected-border: rgba(214, 0, 61, 0.25);
-  --color-rejected-text: #d6003d;
+  --color-rejected-bg: rgba(220, 38, 38, 0.1);
+  --color-rejected-border: rgba(220, 38, 38, 0.3);
+  --color-rejected-text: #b91c1c;
+
+  --color-info: #007799;
+  --color-info-bg: rgba(0, 145, 179, 0.1);
+  --color-info-border: rgba(0, 145, 179, 0.25);
+  --color-info-text: #006075;
 
   /* Theme Surfaces */
   --color-bg: #f4f6fb;
@@ -81,21 +86,27 @@
   --color-accent: #0088ff;
   --color-purple: #b966ff;
 
+  /* Status Colors */
   --color-success: #00e676;
-  --color-success-bg: rgba(0, 230, 118, 0.08);
-  --color-success-border: rgba(0, 230, 118, 0.2);
-  --color-success-text: #00e676;
+  --color-success-bg: rgba(0, 230, 118, 0.12);
+  --color-success-border: rgba(0, 230, 118, 0.3);
+  --color-success-text: #22c55e;
 
   --color-warning: #ff9100;
-  --color-pending-bg: rgba(255, 145, 0, 0.08);
-  --color-pending-border: rgba(255, 145, 0, 0.25);
-  --color-pending-text: #ff9100;
+  --color-pending-bg: rgba(251, 191, 36, 0.12);
+  --color-pending-border: rgba(251, 191, 36, 0.3);
+  --color-pending-text: #fbbf24;
 
   --color-danger: #ff1744;
   --color-danger-dark: #dc2626;
-  --color-rejected-bg: rgba(255, 23, 68, 0.08);
-  --color-rejected-border: rgba(255, 23, 68, 0.25);
-  --color-rejected-text: #ff1744;
+  --color-rejected-bg: rgba(239, 68, 68, 0.15);
+  --color-rejected-border: rgba(239, 68, 68, 0.35);
+  --color-rejected-text: #f87171;
+
+  --color-info: #38bdf8;
+  --color-info-bg: rgba(56, 189, 248, 0.14);
+  --color-info-border: rgba(56, 189, 248, 0.35);
+  --color-info-text: #38bdf8;
 
   --color-bg: #07090e;
   --color-sidebar: #0b0f19;
@@ -753,6 +764,14 @@ tr:hover td {
   background: rgba(185, 102, 255, 0.08); 
   color: var(--color-purple); 
   border-color: rgba(185, 102, 255, 0.2);
+}
+.badge.info,
+.badge.proxy-badge,
+.badge.purpose-tag {
+  background: var(--color-info-bg);
+  color: var(--color-info-text);
+  border-color: var(--color-info-border);
+  box-shadow: 0 0 10px rgba(0, 145, 179, 0.08);
 }
 
 /* ==========================================================================

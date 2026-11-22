@@ -18,10 +18,14 @@ urlpatterns = [
 
     path('apply/attendance/', views.apply_attendance_request, name='apply_attendance_request'),
     path('apply/holiday-work/', views.apply_holiday_work, name='apply_holiday_work'),
+    path('field-work/', views.apply_field_work, name='apply_field_work'),
+    path('field-work/cancel/<int:id>/', views.cancel_field_work, name='cancel_field_work'),
 
     path('team/', views.team, name='team'),
+    path('team/leaves/', views.team_leave_requests, name='team_leave_requests'),
     path('reports/', views.reports, name='reports'),
     path('reports/export/', views.export_reports_pdf, name='export_reports'),
+    path('reports/attendance/export/', views.export_attendance_excel, name='export_attendance_excel'),
     path('reports/comp-off/<int:id>/toggle-paid/', views.toggle_comp_off_paid, name='toggle_comp_off_paid'),
 
     path('employee/<int:employee_id>/', views.employee_detail, name='employee_detail'),

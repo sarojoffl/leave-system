@@ -1,0 +1,286 @@
+{% extends "base/base.html" %}
+
+{% block title %}Field Work{% endblock %}
+{% block page_title %}Field Work{% endblock %}
+
+{% block extra_css %}
+<style>
+  .fw-container {
+    max-width: 1060px;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+  }
+  .staff-select-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 8px;
+  }
+  .staff-search-input {
+    max-width: 220px;
+    padding: 4px 10px;
+    font-size: 0.8rem;
+  }
+  .staff-select-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+    gap: 6px;
+    max-height: 180px;
+    overflow-y: auto;
+    padding: 10px;
+    background: var(--overlay-2);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius);
+  }
+  .staff-checkbox-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.82rem;
+    cursor: pointer;
+    background: var(--color-card);
+    padding: 6px 10px;
+    border-radius: 6px;
+    border: 1px solid var(--color-border);
+    transition: var(--transition);
+    user-select: none;
+  }
+  .staff-checkbox-item:hover {
+    border-color: var(--color-primary);
+    background: var(--overlay-4);
+  }
+  .staff-checkbox-item input[type="checkbox"] {
+    accent-color: #0091b3;
+    cursor: pointer;
+  }
+  .badge-fw-approved {
+    background: rgba(0, 145, 179, 0.12);
+    color: #0091b3;
+    border: 1px solid rgba(0, 145, 179, 0.28);
+    font-weight: 700;
+    padding: 3px 8px;
+    border-radius: 6px;
+    font-size: 0.72rem;
+  }
+  .badge-fw-cancelled {
+    background: rgba(239, 68, 68, 0.1);
+    color: #dc2626;
+    border: 1px solid rgba(239, 68, 68, 0.25);
+    font-weight: 700;
+    padding: 3px 8px;
+    border-radius: 6px;
+    font-size: 0.72rem;
+  }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="fw-container">
+
+  <!-- Form Card -->
+  <div class="card">
+    <div class="card-header" style="display:flex;align-items:center;justify-content:space-between;">
+      <span class="card-title">Assign Field Work</span>
+      <a href="{% url 'my_attendance' %}" class="btn btn-outline btn-sm" style="font-size:0.75rem;">
+        <i class="ri-calendar-line"></i> Attendance Calendar
+      </a>
+    </div>
+
+    <form method="post" action="{% url 'apply_field_work' %}" class="card-body">
+      {% csrf_token %}
+
+      <!-- Staff Selector -->
+      <div class="form-group full" style="margin-bottom:14px;">
+        <div class="staff-select-header">
+          <label style="font-weight:700;font-size:0.85rem;color:var(--color-text);margin:0;">
+            Select Staff Member(s)
+          </label>
+          <div style="display:flex;align-items:center;gap:8px;">
+            <input type="text" id="staffFilterInput" class="form-control form-control-sm staff-search-input" placeholder="Search staff…" onkeyup="filterStaffList()">
+            <button type="button" class="btn btn-outline btn-sm" style="font-size:0.72rem;padding:3px 8px;" onclick="selectAllStaff(true)">Select All</button>
+            <button type="button" class="btn btn-outline btn-sm" style="font-size:0.72rem;padding:3px 8px;" onclick="selectAllStaff(false)">Clear</button>
+          </div>
+        </div>
+
+        <div class="staff-select-grid" id="staffSelectionGrid">
+          {% for emp in employees %}
+            <label class="staff-checkbox-item" data-name="{{ emp.get_full_name|lower }} {{ emp.username|lower }} {{ emp.department|default:''|lower }}">
+              <input type="checkbox" name="employee_ids" value="{{ emp.id }}">
+              <span>{{ emp.get_full_name|default:emp.username }} {% if emp.department %}<small style="color:var(--color-text-muted);">({{ emp.department }})</small>{% endif %}</span>
+            </label>
+          {% endfor %}
+        </div>
+      </div>
+
+      <div class="form-grid">
+        <div class="form-group">
+          <label for="fw-start-date">Start Date</label>
+          <input type="date" id="fw-start-date" name="start_date" required>
+          <small id="fw-start-date-bs" style="color:var(--color-primary);font-size:0.75rem;min-height:1.2em;display:block;margin-top:2px;"></small>
+        </div>
+
+        <div class="form-group">
+          <label for="fw-end-date">End Date</label>
+          <input type="date" id="fw-end-date" name="end_date" required>
+          <small id="fw-end-date-bs" style="color:var(--color-primary);font-size:0.75rem;min-height:1.2em;display:block;margin-top:2px;"></small>
+        </div>
+
+        <div class="form-group full">
+          <label for="fw-location">Destination / Location <small style="font-weight:normal;color:var(--color-text-muted);">(Optional)</small></label>
+          <input type="text" id="fw-location" name="location" placeholder="e.g. Pokhara Branch / Client Site Deployment">
+        </div>
+
+        <div class="form-group full">
+          <label for="fw-reason">Purpose / Remarks <small style="font-weight:normal;color:var(--color-text-muted);">(Optional)</small></label>
+          <input type="text" id="fw-reason" name="reason" placeholder="Brief purpose of the field assignment…">
+        </div>
+      </div>
+
+      <div class="form-actions" style="margin-top:16px;">
+        <button type="submit" class="btn btn-primary" style="display:inline-flex;align-items:center;gap:6px;background:#0091b3;border-color:#0091b3;">
+          <i class="ri-check-line"></i> Assign Field Work
+        </button>
+        <button type="reset" class="btn btn-outline" onclick="clearDatePreviews()">Clear</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- Recent Field Work Records Table -->
+  <div class="card">
+    <div class="card-header">
+      <span class="card-title">Recent Assignments</span>
+    </div>
+
+    <div class="card-body" style="padding:0;overflow-x:auto;">
+      <table class="table" style="margin:0;">
+        <thead>
+          <tr>
+            <th>Staff</th>
+            <th>Date Range</th>
+            <th>Days</th>
+            <th>Destination / Location</th>
+            <th>Purpose</th>
+            <th>Status</th>
+            <th>Action</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% if all_recent_field_works %}
+            {% for fw in all_recent_field_works %}
+              <tr>
+                <td style="font-weight:700;">{{ fw.employee.get_full_name|default:fw.employee.username }}</td>
+                <td>
+                  <strong>{{ fw.start_date_bs }}</strong>
+                  {% if fw.start_date != fw.end_date %}
+                    <span style="color:var(--color-text-muted);">to</span> <strong>{{ fw.end_date_bs }}</strong>
+                  {% endif %}
+                  <div style="font-size:0.72rem;color:var(--color-text-muted);">{{ fw.start_date|date:"M d, Y" }}{% if fw.start_date != fw.end_date %} – {{ fw.end_date|date:"M d, Y" }}{% endif %}</div>
+                </td>
+                <td>{{ fw.days }} day{{ fw.days|pluralize }}</td>
+                <td><span style="font-weight:600;color:var(--color-text);">{{ fw.location|default:"—" }}</span></td>
+                <td style="max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="{{ fw.reason }}">{{ fw.reason }}</td>
+                <td>
+                  {% if fw.status == 'approved' %}
+                    <span class="badge-fw-approved">Approved</span>
+                  {% elif fw.status == 'cancelled' %}
+                    <span class="badge-fw-cancelled">Cancelled</span>
+                  {% else %}
+                    <span class="badge-fw-cancelled">{{ fw.status|title }}</span>
+                  {% endif %}
+                </td>
+                <td>
+                  {% if fw.status in 'pending approved' %}
+                    <form method="post" action="{% url 'cancel_field_work' fw.id %}" onsubmit="return confirm('Cancel this field work record?');" style="display:inline;">
+                      {% csrf_token %}
+                      <button type="submit" class="btn btn-outline btn-sm" style="padding:2px 8px;font-size:0.72rem;color:var(--color-danger);border-color:rgba(214,0,61,0.3);" title="Cancel record">Cancel</button>
+                    </form>
+                  {% else %}
+                    <span style="color:var(--color-text-muted);font-size:0.72rem;">—</span>
+                  {% endif %}
+                </td>
+              </tr>
+            {% endfor %}
+          {% else %}
+            <tr>
+              <td colspan="7" style="text-align:center;color:var(--color-text-muted);padding:24px;">
+                No field work records logged yet.
+              </td>
+            </tr>
+          {% endif %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+</div>
+
+<script>
+function selectAllStaff(state) {
+  const checkboxes = document.querySelectorAll('#staffSelectionGrid label:not([style*="display: none"]) input[type="checkbox"]');
+  checkboxes.forEach(cb => cb.checked = state);
+}
+
+function filterStaffList() {
+  const filter = document.getElementById('staffFilterInput').value.toLowerCase().trim();
+  const items = document.querySelectorAll('#staffSelectionGrid .staff-checkbox-item');
+  items.forEach(item => {
+    const text = item.getAttribute('data-name') || item.textContent.toLowerCase();
+    if (!filter || text.includes(filter)) {
+      item.style.display = 'flex';
+    } else {
+      item.style.display = 'none';
+    }
+  });
+}
+
+function clearDatePreviews() {
+  document.getElementById('fw-start-date-bs').textContent = '';
+  document.getElementById('fw-end-date-bs').textContent = '';
+}
+
+async function updateBSPreview(inputElem, previewElem) {
+  const val = inputElem.value;
+  if (!val) {
+    previewElem.textContent = '';
+    return;
+  }
+  try {
+    const res = await fetch(`/api/ad-to-bs/?ad_date=${encodeURIComponent(val)}`);
+    if (res.ok) {
+      const data = await res.json();
+      if (data.bs_display) {
+        previewElem.textContent = 'BS: ' + data.bs_display;
+      }
+    }
+  } catch (e) {
+    console.error('Error fetching BS date:', e);
+  }
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  const startInput = document.getElementById('fw-start-date');
+  const endInput = document.getElementById('fw-end-date');
+  const startPreview = document.getElementById('fw-start-date-bs');
+  const endPreview = document.getElementById('fw-end-date-bs');
+
+  if (startInput && startPreview) {
+    startInput.addEventListener('change', () => {
+      updateBSPreview(startInput, startPreview);
+      if (!endInput.value) {
+        endInput.value = startInput.value;
+        updateBSPreview(endInput, endPreview);
+      }
+    });
+  }
+
+  if (endInput && endPreview) {
+    endInput.addEventListener('change', () => {
+      updateBSPreview(endInput, endPreview);
+    });
+  }
+});
+</script>
+{% endblock %}

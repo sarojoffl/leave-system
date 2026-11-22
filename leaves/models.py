@@ -170,6 +170,67 @@ class HolidayWorkRequest(BaseDayRequest):
         return f"{self.employee.username} - Holiday Work {self.date}"
 
 
+class FieldWorkRequest(models.Model):
+    STATUS_CHOICES = [
+        ('pending', 'Pending'),
+        ('approved', 'Approved'),
+        ('rejected', 'Rejected'),
+        ('cancelled', 'Cancelled'),
+    ]
+
+    employee = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE,
+        related_name='field_work_requests'
+    )
+    start_date = models.DateField()
+    end_date = models.DateField()
+    location = models.CharField(max_length=200, blank=True, default="", help_text="Destination / Client / Location")
+    reason = models.TextField(blank=True, default="", help_text="Purpose / Details of the field work")
+
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='pending')
+    decision_note = models.CharField(max_length=255, blank=True)
+    decided_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f"{self.employee.username} - Field Work ({self.start_date} to {self.end_date})"
+
+    @property
+    def start_date_bs(self) -> str:
+        from leaves.bs_convert import ad_to_bs_display
+        return ad_to_bs_display(self.start_date)
+
+    @property
+    def end_date_bs(self) -> str:
+        from leaves.bs_convert import ad_to_bs_display
+        return ad_to_bs_display(self.end_date)
+
+    @cached_property
+    def days(self):
+        import datetime
+        from django.apps import apps
+        PublicHolidayModel = apps.get_model('leaves', 'PublicHoliday')
+
+        holiday_qs = PublicHolidayModel.objects.filter(
+            date__range=(self.start_date, self.end_date)
+        )
+        holidays = set(
+            h.date for h in holiday_qs if h.applies_to(self.employee)
+        )
+
+        current = self.start_date
+        working_days = 0
+        while current <= self.end_date:
+            if current.weekday() != 5 and current not in holidays:
+                working_days += 1
+            current += datetime.timedelta(days=1)
+
+        return working_days or 1
+
+
 from datetime import time as time_cls
 
 

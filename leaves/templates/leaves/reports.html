@@ -272,36 +272,46 @@
     <div class="card-header" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
       <div>
         <span class="card-title" id="att-card-title">Attendance Reports — {{ att_bs_month_name }} {{ att_bs_year }}</span>
-        <span class="card-meta" id="att-card-meta" style="margin-left:10px;">{{ total_team_present }} total present day{{ total_team_present|pluralize }} across team</span>
+        <span class="card-meta" id="att-card-meta" style="margin-left:10px;">{{ month_working_days }} Working Days • {{ month_saturdays }} Saturdays{% if month_holidays_count %} • {{ month_holidays_count }} Public Holiday{{ month_holidays_count|pluralize }}{% endif %} • {{ active_employee_count }} Active Staff</span>
       </div>
-      <div style="display:flex; gap:8px; align-items:center;">
+      <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
         <button type="button" id="att-prev-btn" data-month="{{ att_prev_month }}" data-year="{{ att_prev_year }}" class="btn btn-outline btn-sm" style="padding:4px 12px; font-size:0.8rem;">← Prev Month</button>
         <button type="button" id="att-next-btn" data-month="{{ att_next_month }}" data-year="{{ att_next_year }}" class="btn btn-outline btn-sm" style="padding:4px 12px; font-size:0.8rem;">Next Month →</button>
+        <a id="att-export-link" href="{% url 'export_attendance_excel' %}?att_month={{ att_bs_month }}&att_year={{ att_bs_year }}" class="btn btn-outline btn-sm" style="display:inline-flex;align-items:center;gap:5px;padding:4px 12px;font-size:0.8rem;" title="Download attendance data as Excel spreadsheet">
+          <svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+          Export Excel
+        </a>
       </div>
     </div>
   </div>
 
   <!-- Metric Overview Cards -->
   <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; margin-bottom: 20px;">
-    <div class="card" style="padding: 16px; border-left: 4px solid var(--color-success, #10b981);">
-      <div style="font-size: 0.8rem; font-weight: 600; text-transform: uppercase; color: var(--color-text-muted); margin-bottom: 4px;">Total Present</div>
-      <div style="font-size: 1.6rem; font-weight: 700; color: var(--color-text);" id="att-metric-present">{{ total_team_present }} <span style="font-size: 0.85rem; font-weight: 500; color: var(--color-text-muted);">days</span></div>
-      <div style="font-size: 0.78rem; color: var(--color-text-muted); margin-top: 4px;">Team total for this month</div>
-    </div>
-    <div class="card" style="padding: 16px; border-left: 4px solid var(--color-warning, #f59e0b);">
-      <div style="font-size: 0.8rem; font-weight: 600; text-transform: uppercase; color: var(--color-text-muted); margin-bottom: 4px;">Late Arrivals</div>
-      <div style="font-size: 1.6rem; font-weight: 700; color: var(--color-warning, #f59e0b);" id="att-metric-late">{{ total_team_late }} <span style="font-size: 0.85rem; font-weight: 500; color: var(--color-text-muted);">times</span></div>
-      <div style="font-size: 0.78rem; color: var(--color-text-muted); margin-top: 4px;">Arrived after 10:15 AM</div>
-    </div>
     <div class="card" style="padding: 16px; border-left: 4px solid var(--color-primary, #3b82f6);">
-      <div style="font-size: 0.8rem; font-weight: 600; text-transform: uppercase; color: var(--color-text-muted); margin-bottom: 4px;">Total Work Hours</div>
-      <div style="font-size: 1.6rem; font-weight: 700; color: var(--color-text);" id="att-metric-hours">{{ total_team_work_hours }}h <span id="att-metric-ot" style="font-size: 0.82rem; font-weight: 600; color: var(--color-primary); margin-left: 4px;">(+{{ total_team_ot_hours }}h OT)</span></div>
-      <div style="font-size: 0.78rem; color: var(--color-text-muted); margin-top: 4px;">Logged work duration</div>
+      <div style="font-size: 0.8rem; font-weight: 600; text-transform: uppercase; color: var(--color-text-muted); margin-bottom: 4px;">Month Working Days</div>
+      <div style="font-size: 1.6rem; font-weight: 700; color: var(--color-text);" id="att-metric-working-days">
+        {% if is_current_month %}
+          {{ elapsed_working_days }} / {{ month_working_days }} <span style="font-size: 0.85rem; font-weight: 500; color: var(--color-text-muted);">days (elapsed)</span>
+        {% else %}
+          {{ month_working_days }} <span style="font-size: 0.85rem; font-weight: 500; color: var(--color-text-muted);">days</span>
+        {% endif %}
+      </div>
+      <div style="font-size: 0.78rem; color: var(--color-text-muted); margin-top: 4px;" id="att-metric-working-sub">{{ month_saturdays }} Saturday{{ month_saturdays|pluralize }}{% if month_holidays_count %} • {{ month_holidays_count }} Public Holiday{{ month_holidays_count|pluralize }}{% endif %}</div>
+    </div>
+    <div class="card" style="padding: 16px; border-left: 4px solid var(--color-success, #10b981);">
+      <div style="font-size: 0.8rem; font-weight: 600; text-transform: uppercase; color: var(--color-text-muted); margin-bottom: 4px;">Attendance Rate</div>
+      <div style="font-size: 1.6rem; font-weight: 700; color: var(--color-success, #10b981);" id="att-metric-rate">{{ team_attendance_rate }}%</div>
+      <div style="font-size: 0.78rem; color: var(--color-text-muted); margin-top: 4px;" id="att-metric-rate-sub">Avg {{ avg_present_days_per_emp }} days present / employee</div>
+    </div>
+    <div class="card" style="padding: 16px; border-left: 4px solid #6366f1;">
+      <div style="font-size: 0.8rem; font-weight: 600; text-transform: uppercase; color: var(--color-text-muted); margin-bottom: 4px;">Avg Daily Work Hours</div>
+      <div style="font-size: 1.6rem; font-weight: 700; color: var(--color-text);" id="att-metric-hours">{{ team_avg_daily_hours }}h <span style="font-size: 0.85rem; font-weight: 500; color: var(--color-text-muted);">/ day</span></div>
+      <div style="font-size: 0.78rem; color: var(--color-text-muted); margin-top: 4px;" id="att-metric-hours-sub">Standard: 7.5h • +{{ total_team_ot_hours }}h total OT</div>
     </div>
     <div class="card" style="padding: 16px; border-left: 4px solid var(--color-danger, #ef4444);">
       <div style="font-size: 0.8rem; font-weight: 600; text-transform: uppercase; color: var(--color-text-muted); margin-bottom: 4px;">Leaves &amp; Absences</div>
       <div style="font-size: 1.6rem; font-weight: 700; color: var(--color-danger, #ef4444);" id="att-metric-leaves">{{ total_team_leaves }} <span style="font-size: 0.85rem; font-weight: 500; color: var(--color-text-muted);">leaves</span> / <span id="att-metric-absent">{{ total_team_absent }}</span> <span style="font-size: 0.85rem; font-weight: 500; color: var(--color-text-muted);">absent</span></div>
-      <div style="font-size: 0.78rem; color: var(--color-text-muted); margin-top: 4px;">{{ total_team_missing }} missing punch{{ total_team_missing|pluralize:"es" }}</div>
+      <div style="font-size: 0.78rem; color: var(--color-text-muted); margin-top: 4px;" id="att-metric-leaves-sub">{{ total_team_late }} late check-in{{ total_team_late|pluralize }} • {{ total_team_missing }} missing punch{{ total_team_missing|pluralize:"es" }}</div>
     </div>
   </div>
 
@@ -463,10 +473,14 @@
     const attStatusTbody = document.getElementById("att-status-tbody");
     const attEmpTbody = document.getElementById("att-emp-tbody");
 
-    const metricPresent = document.getElementById("att-metric-present");
-    const metricLate = document.getElementById("att-metric-late");
+    const metricWorkingDays = document.getElementById("att-metric-working-days");
+    const metricWorkingSub = document.getElementById("att-metric-working-sub");
+    const metricRate = document.getElementById("att-metric-rate");
+    const metricRateSub = document.getElementById("att-metric-rate-sub");
     const metricHours = document.getElementById("att-metric-hours");
+    const metricHoursSub = document.getElementById("att-metric-hours-sub");
     const metricLeaves = document.getElementById("att-metric-leaves");
+    const metricLeavesSub = document.getElementById("att-metric-leaves-sub");
 
     function loadAttendanceReports(month, year) {
       if (attDeptTbody) attDeptTbody.style.opacity = "0.4";
@@ -478,7 +492,11 @@
         .then(data => {
           const monthYearStr = data.att_bs_month_name + " " + data.att_bs_year;
           if (attTitleEl) attTitleEl.textContent = "Attendance Reports — " + monthYearStr;
-          if (attMetaEl) attMetaEl.textContent = data.total_team_present + " total present day" + (data.total_team_present === 1 ? "" : "s") + " across team";
+
+          const holidayStr = data.month_holidays_count > 0 ? ` • ${data.month_holidays_count} Public Holiday${data.month_holidays_count === 1 ? '' : 's'}` : '';
+          if (attMetaEl) {
+            attMetaEl.textContent = `${data.month_working_days} Working Days • ${data.month_saturdays} Saturdays${holidayStr} • ${data.active_employee_count} Active Staff`;
+          }
 
           if (attPrevBtn) {
             attPrevBtn.setAttribute("data-month", data.att_prev_month);
@@ -488,11 +506,42 @@
             attNextBtn.setAttribute("data-month", data.att_next_month);
             attNextBtn.setAttribute("data-year", data.att_next_year);
           }
+          const attExportLink = document.getElementById("att-export-link");
+          if (attExportLink) {
+            attExportLink.href = "{% url 'export_attendance_excel' %}?att_month=" + data.att_bs_month + "&att_year=" + data.att_bs_year;
+          }
 
-          if (metricPresent) metricPresent.innerHTML = `${data.total_team_present} <span style="font-size: 0.85rem; font-weight: 500; color: var(--color-text-muted);">days</span>`;
-          if (metricLate) metricLate.innerHTML = `${data.total_team_late} <span style="font-size: 0.85rem; font-weight: 500; color: var(--color-text-muted);">times</span>`;
-          if (metricHours) metricHours.innerHTML = `${data.total_team_work_hours}h <span style="font-size: 0.82rem; font-weight: 600; color: var(--color-primary); margin-left: 4px;">(+${data.total_team_ot_hours}h OT)</span>`;
-          if (metricLeaves) metricLeaves.innerHTML = `${data.total_team_leaves} <span style="font-size: 0.85rem; font-weight: 500; color: var(--color-text-muted);">leaves</span> / <span>${data.total_team_absent}</span> <span style="font-size: 0.85rem; font-weight: 500; color: var(--color-text-muted);">absent</span>`;
+          if (metricWorkingDays) {
+            if (data.is_current_month) {
+              metricWorkingDays.innerHTML = `${data.elapsed_working_days} / ${data.month_working_days} <span style="font-size: 0.85rem; font-weight: 500; color: var(--color-text-muted);">days (elapsed)</span>`;
+            } else {
+              metricWorkingDays.innerHTML = `${data.month_working_days} <span style="font-size: 0.85rem; font-weight: 500; color: var(--color-text-muted);">days</span>`;
+            }
+          }
+          if (metricWorkingSub) {
+            metricWorkingSub.textContent = `${data.month_saturdays} Saturday${data.month_saturdays === 1 ? '' : 's'}${holidayStr}`;
+          }
+
+          if (metricRate) {
+            metricRate.textContent = `${data.team_attendance_rate}%`;
+          }
+          if (metricRateSub) {
+            metricRateSub.textContent = `Avg ${data.avg_present_days_per_emp} days present / employee`;
+          }
+
+          if (metricHours) {
+            metricHours.innerHTML = `${data.team_avg_daily_hours}h <span style="font-size: 0.85rem; font-weight: 500; color: var(--color-text-muted);">/ day</span>`;
+          }
+          if (metricHoursSub) {
+            metricHoursSub.textContent = `Standard: 7.5h • +${data.total_team_ot_hours}h total OT`;
+          }
+
+          if (metricLeaves) {
+            metricLeaves.innerHTML = `${data.total_team_leaves} <span style="font-size: 0.85rem; font-weight: 500; color: var(--color-text-muted);">leaves</span> / <span>${data.total_team_absent}</span> <span style="font-size: 0.85rem; font-weight: 500; color: var(--color-text-muted);">absent</span>`;
+          }
+          if (metricLeavesSub) {
+            metricLeavesSub.textContent = `${data.total_team_late} late check-in${data.total_team_late === 1 ? '' : 's'} • ${data.total_team_missing} missing punch${data.total_team_missing === 1 ? '' : 'es'}`;
+          }
 
           if (attTrendChart && data.attendance_monthly_trend) {
             attTrendChart.innerHTML = "";

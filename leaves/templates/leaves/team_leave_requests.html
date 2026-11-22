@@ -1,0 +1,768 @@
+{% extends "base/base.html" %}
+{% load bs_date %}
+
+{% block title %}Team Leave Requests{% endblock %}
+{% block page_title %}Team Leave Requests{% endblock %}
+
+{% block extra_css %}
+<style>
+  .filters-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    margin-bottom: 1.25rem;
+  }
+  .filter-form {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+  }
+  .filter-form .form-control {
+    height: 38px;
+    padding: 0.375rem 0.75rem;
+    font-size: 0.875rem;
+    border-radius: 6px;
+    border: 1px solid var(--color-border);
+    background: var(--color-surface);
+    color: var(--color-text);
+  }
+  .filter-form input[type="text"] {
+    min-width: 200px;
+  }
+  .filter-form select {
+    min-width: 140px;
+  }
+  .status-pills {
+    display: inline-flex;
+    background: var(--color-bg-subtle, #f1f5f9);
+    padding: 3px;
+    border-radius: 8px;
+    gap: 2px;
+  }
+  .status-pill {
+    padding: 0.25rem 0.75rem;
+    font-size: 0.8rem;
+    font-weight: 500;
+    border-radius: 6px;
+    text-decoration: none;
+    color: var(--color-text-muted);
+    transition: all 0.15s ease;
+  }
+  .status-pill:hover {
+    color: var(--color-text);
+  }
+  .status-pill.active {
+    background: var(--color-surface, #ffffff);
+    color: var(--color-primary, #2563eb);
+    box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+    font-weight: 600;
+  }
+  .tab-badge {
+    display: inline-block;
+    padding: 2px 7px;
+    font-size: 0.75rem;
+    border-radius: 10px;
+    background: rgba(0, 0, 0, 0.08);
+    margin-left: 0.35rem;
+  }
+  .user-cell {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+  }
+  #decision-modal { display: none; }
+  #decision-modal.open { display: flex; }
+
+  /* Pagination Controls */
+  .pagination-wrapper {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.875rem 1.25rem;
+    border-top: 1px solid var(--color-border);
+    background: var(--color-surface);
+    border-bottom-left-radius: 8px;
+    border-bottom-right-radius: 8px;
+    font-size: 0.85rem;
+    color: var(--color-text-muted);
+    flex-wrap: wrap;
+    gap: 0.75rem;
+  }
+  .pagination-pages {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+  }
+  .page-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 32px;
+    height: 32px;
+    padding: 0 0.5rem;
+    font-size: 0.8rem;
+    font-weight: 500;
+    border-radius: 6px;
+    border: 1px solid var(--color-border);
+    background: var(--color-surface);
+    color: var(--color-text);
+    text-decoration: none;
+    transition: all 0.15s ease;
+  }
+  .page-btn:hover {
+    border-color: var(--color-primary);
+    color: var(--color-primary);
+  }
+  .page-btn.active {
+    background: var(--color-primary);
+    border-color: var(--color-primary);
+    color: #ffffff;
+    font-weight: 600;
+  }
+  .page-btn.disabled {
+    opacity: 0.45;
+    pointer-events: none;
+    cursor: not-allowed;
+  }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="filters-bar">
+  <!-- Search and Type Filter Form -->
+  <form method="get" class="filter-form" id="filter-form">
+    <input type="hidden" name="status" id="status-input" value="{{ selected_status }}">
+    <input
+      type="text"
+      name="q"
+      class="form-control"
+      placeholder="Search employee..."
+      value="{{ search_query }}"
+      aria-label="Search employee"
+    >
+    <select name="leave_type" class="form-control" onchange="this.form.submit()">
+      <option value="">All Leave Types</option>
+      {% for lt in leave_types %}
+        <option value="{{ lt.id }}" {% if selected_leave_type == lt.id %}selected{% endif %}>{{ lt.name }}</option>
+      {% endfor %}
+    </select>
+    <button type="submit" class="btn btn-primary btn-sm" style="height:38px;padding:0 1rem;">Filter</button>
+    {% if search_query or selected_leave_type or selected_status != 'all' %}
+      <a href="{% url 'team_leave_requests' %}" class="btn btn-outline btn-sm" style="height:38px;display:inline-flex;align-items:center;padding:0 0.75rem;">Reset</a>
+    {% endif %}
+  </form>
+
+  <!-- Status Filter Pills -->
+  <div class="status-pills">
+    <a href="?status=all{% if search_query %}&q={{ search_query }}{% endif %}{% if selected_leave_type %}&leave_type={{ selected_leave_type }}{% endif %}"
+       class="status-pill {% if selected_status == 'all' %}active{% endif %}">
+      All
+    </a>
+    <a href="?status=pending{% if search_query %}&q={{ search_query }}{% endif %}{% if selected_leave_type %}&leave_type={{ selected_leave_type }}{% endif %}"
+       class="status-pill {% if selected_status == 'pending' %}active{% endif %}">
+      Pending
+    </a>
+    <a href="?status=approved{% if search_query %}&q={{ search_query }}{% endif %}{% if selected_leave_type %}&leave_type={{ selected_leave_type }}{% endif %}"
+       class="status-pill {% if selected_status == 'approved' %}active{% endif %}">
+      Approved
+    </a>
+    <a href="?status=rejected{% if search_query %}&q={{ search_query }}{% endif %}{% if selected_leave_type %}&leave_type={{ selected_leave_type }}{% endif %}"
+       class="status-pill {% if selected_status == 'rejected' %}active{% endif %}">
+      Rejected
+    </a>
+    <a href="?status=cancelled{% if search_query %}&q={{ search_query }}{% endif %}{% if selected_leave_type %}&leave_type={{ selected_leave_type }}{% endif %}"
+       class="status-pill {% if selected_status == 'cancelled' %}active{% endif %}">
+      Cancelled
+    </a>
+  </div>
+</div>
+
+<!-- Tabs for Request Categories -->
+<div class="tabs" id="request-tabs">
+  <span class="tab active" data-tab="leaves">
+    Leave Requests <span class="tab-badge">{{ leaves_count }}</span>
+  </span>
+  <span class="tab" data-tab="attendance">
+    Attendance Requests <span class="tab-badge">{{ attendance_count }}</span>
+  </span>
+  <span class="tab" data-tab="holiday">
+    Holiday Work <span class="tab-badge">{{ holiday_count }}</span>
+  </span>
+  <span class="tab" data-tab="fieldwork">
+    Field Work <span class="tab-badge">{{ fieldwork_count }}</span>
+  </span>
+</div>
+
+<!-- Leave Requests Tab Panel -->
+<div class="tab-panel" data-panel="leaves">
+  <div class="card" style="margin-bottom:0;">
+    <div class="table-responsive">
+      <table>
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>Employee</th>
+            <th>Leave Type</th>
+            <th>From</th>
+            <th>To</th>
+            <th>Days</th>
+            <th>Reason</th>
+            <th>Applied On</th>
+            <th>Status</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for l in leaves %}
+            <tr>
+              <td>{{ l.id|stringformat:"03d" }}</td>
+              <td>
+                <div class="user-cell">
+                  <span class="avatar avatar-sm">{{ l.employee.initials }}</span>
+                  <div>
+                    <strong>{{ l.employee.get_full_name|default:l.employee.username }}</strong>
+                    {% if l.employee.department %}
+                      <div style="font-size: 0.75rem; color: var(--color-text-muted);">{{ l.employee.department }}</div>
+                    {% endif %}
+                  </div>
+                </div>
+              </td>
+              <td><span class="badge" style="background:var(--color-bg-subtle,#e2e8f0);color:var(--color-text);">{{ l.leave_type.name }}</span></td>
+              <td>{{ l.start_date|to_bs_short }}</td>
+              <td>{{ l.end_date|to_bs_short }}</td>
+              <td>{{ l.days|floatformat:"-1" }}</td>
+              <td class="clickable-cell" title="{{ l.reason }}" data-full-text="{{ l.reason }}" data-modal-title="Reason for Leave">
+                {{ l.reason|truncatechars:35 }}
+              </td>
+              <td>{{ l.created_at|to_bs_short }}</td>
+              <td>
+                {% if l.status == "approved" %}
+                  <span class="badge approved">Approved</span>
+                {% elif l.status == "pending" %}
+                  <span class="badge pending">Pending</span>
+                {% elif l.status == "rejected" %}
+                  <span class="badge rejected">Rejected</span>
+                {% else %}
+                  <span class="badge cancelled">Cancelled</span>
+                {% endif %}
+              </td>
+              <td>
+                {% if l.status == "pending" %}
+                  <div class="flex-actions">
+                    <button class="btn btn-success btn-sm"
+                      onclick="openDecisionModal('approve', 'leave', {{ l.id }}, '{{ l.employee.get_full_name|default:l.employee.username|escapejs }}', '{{ l.leave_type.name|escapejs }}')">
+                      ✓ Approve
+                    </button>
+                    <button class="btn btn-danger btn-sm"
+                      onclick="openDecisionModal('reject', 'leave', {{ l.id }}, '{{ l.employee.get_full_name|default:l.employee.username|escapejs }}', '{{ l.leave_type.name|escapejs }}')">
+                      ✗ Reject
+                    </button>
+                  </div>
+                {% elif l.status == "approved" and l.end_date >= today %}
+                  <button class="btn btn-danger btn-sm" style="padding:0.25rem 0.5rem;font-size:0.75rem;border-radius:6px;"
+                    onclick="openDecisionModal('reject', 'leave', {{ l.id }}, '{{ l.employee.get_full_name|default:l.employee.username|escapejs }}', '{{ l.leave_type.name|escapejs }}')">
+                    Revoke
+                  </button>
+                {% elif l.decision_note %}
+                  <span class="clickable-cell" title="{{ l.decision_note }}" data-full-text="{{ l.decision_note }}" data-modal-title="Decision Note">
+                    {{ l.decision_note|truncatechars:25 }}
+                  </span>
+                {% else %}
+                  <span style="color:var(--color-text-muted);">—</span>
+                {% endif %}
+              </td>
+            </tr>
+          {% empty %}
+            <tr>
+              <td colspan="10" class="empty-state">No leave requests found matching the selected filters.</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    {% if leaves.paginator.num_pages > 1 %}
+      <div class="pagination-wrapper">
+        <span>Showing {{ leaves.start_index }}–{{ leaves.end_index }} of {{ leaves.paginator.count }} requests</span>
+        <div class="pagination-pages">
+          {% if leaves.has_previous %}
+            <a href="?{% param_replace page_leaves=leaves.previous_page_number %}" class="page-btn" data-tab="leaves">«</a>
+          {% else %}
+            <span class="page-btn disabled">«</span>
+          {% endif %}
+
+          {% for p in leaves.paginator.page_range %}
+            {% if p == leaves.number %}
+              <span class="page-btn active">{{ p }}</span>
+            {% elif p >= leaves.number|add:"-2" and p <= leaves.number|add:"2" %}
+              <a href="?{% param_replace page_leaves=p %}" class="page-btn" data-tab="leaves">{{ p }}</a>
+            {% endif %}
+          {% endfor %}
+
+          {% if leaves.has_next %}
+            <a href="?{% param_replace page_leaves=leaves.next_page_number %}" class="page-btn" data-tab="leaves">»</a>
+          {% else %}
+            <span class="page-btn disabled">»</span>
+          {% endif %}
+        </div>
+      </div>
+    {% endif %}
+  </div>
+</div>
+
+<!-- Attendance Requests Tab Panel -->
+<div class="tab-panel" data-panel="attendance" style="display:none;">
+  <div class="card" style="margin-bottom:0;">
+    <div class="table-responsive">
+      <table>
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>Employee</th>
+            <th>Date</th>
+            <th>Reason</th>
+            <th>Applied On</th>
+            <th>Status</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for a in attendance_requests %}
+            <tr>
+              <td>{{ a.id|stringformat:"03d" }}</td>
+              <td>
+                <div class="user-cell">
+                  <span class="avatar avatar-sm">{{ a.employee.initials }}</span>
+                  <div>
+                    <strong>{{ a.employee.get_full_name|default:a.employee.username }}</strong>
+                    {% if a.employee.department %}
+                      <div style="font-size: 0.75rem; color: var(--color-text-muted);">{{ a.employee.department }}</div>
+                    {% endif %}
+                  </div>
+                </div>
+              </td>
+              <td>{{ a.date|to_bs_short }}</td>
+              <td class="clickable-cell" title="{{ a.reason }}" data-full-text="{{ a.reason }}" data-modal-title="Reason for Attendance Adjustment">
+                {{ a.reason|truncatechars:45 }}
+              </td>
+              <td>{{ a.created_at|to_bs_short }}</td>
+              <td>
+                {% if a.status == "approved" %}
+                  <span class="badge approved">Approved</span>
+                {% elif a.status == "pending" %}
+                  <span class="badge pending">Pending</span>
+                {% elif a.status == "rejected" %}
+                  <span class="badge rejected">Rejected</span>
+                {% else %}
+                  <span class="badge cancelled">{{ a.status|title }}</span>
+                {% endif %}
+              </td>
+              <td>
+                {% if a.status == "pending" %}
+                  <div class="flex-actions">
+                    <button class="btn btn-success btn-sm"
+                      onclick="openDecisionModal('approve', 'attendance', {{ a.id }}, '{{ a.employee.get_full_name|default:a.employee.username|escapejs }}', 'Attendance Request')">
+                      ✓ Approve
+                    </button>
+                    <button class="btn btn-danger btn-sm"
+                      onclick="openDecisionModal('reject', 'attendance', {{ a.id }}, '{{ a.employee.get_full_name|default:a.employee.username|escapejs }}', 'Attendance Request')">
+                      ✗ Reject
+                    </button>
+                  </div>
+                {% elif a.decision_note %}
+                  <span class="clickable-cell" title="{{ a.decision_note }}" data-full-text="{{ a.decision_note }}" data-modal-title="Decision Note">
+                    {{ a.decision_note|truncatechars:25 }}
+                  </span>
+                {% else %}
+                  <span style="color:var(--color-text-muted);">—</span>
+                {% endif %}
+              </td>
+            </tr>
+          {% empty %}
+            <tr>
+              <td colspan="7" class="empty-state">No attendance adjustment requests found.</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    {% if attendance_requests.paginator.num_pages > 1 %}
+      <div class="pagination-wrapper">
+        <span>Showing {{ attendance_requests.start_index }}–{{ attendance_requests.end_index }} of {{ attendance_requests.paginator.count }} requests</span>
+        <div class="pagination-pages">
+          {% if attendance_requests.has_previous %}
+            <a href="?{% param_replace page_att=attendance_requests.previous_page_number %}" class="page-btn" data-tab="attendance">«</a>
+          {% else %}
+            <span class="page-btn disabled">«</span>
+          {% endif %}
+
+          {% for p in attendance_requests.paginator.page_range %}
+            {% if p == attendance_requests.number %}
+              <span class="page-btn active">{{ p }}</span>
+            {% elif p >= attendance_requests.number|add:"-2" and p <= attendance_requests.number|add:"2" %}
+              <a href="?{% param_replace page_att=p %}" class="page-btn" data-tab="attendance">{{ p }}</a>
+            {% endif %}
+          {% endfor %}
+
+          {% if attendance_requests.has_next %}
+            <a href="?{% param_replace page_att=attendance_requests.next_page_number %}" class="page-btn" data-tab="attendance">»</a>
+          {% else %}
+            <span class="page-btn disabled">»</span>
+          {% endif %}
+        </div>
+      </div>
+    {% endif %}
+  </div>
+</div>
+
+<!-- Holiday Work Tab Panel -->
+<div class="tab-panel" data-panel="holiday" style="display:none;">
+  <div class="card" style="margin-bottom:0;">
+    <div class="table-responsive">
+      <table>
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>Employee</th>
+            <th>Date</th>
+            <th>Reason</th>
+            <th>Applied On</th>
+            <th>Status</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for h in holiday_work_requests %}
+            <tr>
+              <td>{{ h.id|stringformat:"03d" }}</td>
+              <td>
+                <div class="user-cell">
+                  <span class="avatar avatar-sm">{{ h.employee.initials }}</span>
+                  <div>
+                    <strong>{{ h.employee.get_full_name|default:h.employee.username }}</strong>
+                    {% if h.employee.department %}
+                      <div style="font-size: 0.75rem; color: var(--color-text-muted);">{{ h.employee.department }}</div>
+                    {% endif %}
+                  </div>
+                </div>
+              </td>
+              <td>{{ h.date|to_bs_short }}</td>
+              <td class="clickable-cell" title="{{ h.reason }}" data-full-text="{{ h.reason }}" data-modal-title="Reason for Holiday Work">
+                {{ h.reason|truncatechars:45 }}
+              </td>
+              <td>{{ h.created_at|to_bs_short }}</td>
+              <td>
+                {% if h.status == "approved" %}
+                  <span class="badge approved">Approved</span>
+                {% elif h.status == "pending" %}
+                  <span class="badge pending">Pending</span>
+                {% elif h.status == "rejected" %}
+                  <span class="badge rejected">Rejected</span>
+                {% else %}
+                  <span class="badge cancelled">{{ h.status|title }}</span>
+                {% endif %}
+              </td>
+              <td>
+                {% if h.status == "pending" %}
+                  <div class="flex-actions">
+                    <button class="btn btn-success btn-sm"
+                      onclick="openDecisionModal('approve', 'holiday_work', {{ h.id }}, '{{ h.employee.get_full_name|default:h.employee.username|escapejs }}', 'Holiday Work')">
+                      ✓ Approve
+                    </button>
+                    <button class="btn btn-danger btn-sm"
+                      onclick="openDecisionModal('reject', 'holiday_work', {{ h.id }}, '{{ h.employee.get_full_name|default:h.employee.username|escapejs }}', 'Holiday Work')">
+                      ✗ Reject
+                    </button>
+                  </div>
+                {% elif h.decision_note %}
+                  <span class="clickable-cell" title="{{ h.decision_note }}" data-full-text="{{ h.decision_note }}" data-modal-title="Decision Note">
+                    {{ h.decision_note|truncatechars:25 }}
+                  </span>
+                {% else %}
+                  <span style="color:var(--color-text-muted);">—</span>
+                {% endif %}
+              </td>
+            </tr>
+          {% empty %}
+            <tr>
+              <td colspan="7" class="empty-state">No holiday work requests found.</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    {% if holiday_work_requests.paginator.num_pages > 1 %}
+      <div class="pagination-wrapper">
+        <span>Showing {{ holiday_work_requests.start_index }}–{{ holiday_work_requests.end_index }} of {{ holiday_work_requests.paginator.count }} requests</span>
+        <div class="pagination-pages">
+          {% if holiday_work_requests.has_previous %}
+            <a href="?{% param_replace page_hol=holiday_work_requests.previous_page_number %}" class="page-btn" data-tab="holiday">«</a>
+          {% else %}
+            <span class="page-btn disabled">«</span>
+          {% endif %}
+
+          {% for p in holiday_work_requests.paginator.page_range %}
+            {% if p == holiday_work_requests.number %}
+              <span class="page-btn active">{{ p }}</span>
+            {% elif p >= holiday_work_requests.number|add:"-2" and p <= holiday_work_requests.number|add:"2" %}
+              <a href="?{% param_replace page_hol=p %}" class="page-btn" data-tab="holiday">{{ p }}</a>
+            {% endif %}
+          {% endfor %}
+
+          {% if holiday_work_requests.has_next %}
+            <a href="?{% param_replace page_hol=holiday_work_requests.next_page_number %}" class="page-btn" data-tab="holiday">»</a>
+          {% else %}
+            <span class="page-btn disabled">»</span>
+          {% endif %}
+        </div>
+      </div>
+    {% endif %}
+  </div>
+</div>
+
+<!-- Field Work Tab Panel -->
+<div class="tab-panel" data-panel="fieldwork" style="display:none;">
+  <div class="card" style="margin-bottom:0;">
+    <div class="table-responsive">
+      <table>
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>Employee</th>
+            <th>From</th>
+            <th>To</th>
+            <th>Location</th>
+            <th>Purpose / Details</th>
+            <th>Applied On</th>
+            <th>Status</th>
+            <th>Decision Note</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for f in field_work_requests %}
+            <tr>
+              <td>{{ f.id|stringformat:"03d" }}</td>
+              <td>
+                <div class="user-cell">
+                  <span class="avatar avatar-sm">{{ f.employee.initials }}</span>
+                  <div>
+                    <strong>{{ f.employee.get_full_name|default:f.employee.username }}</strong>
+                    {% if f.employee.department %}
+                      <div style="font-size: 0.75rem; color: var(--color-text-muted);">{{ f.employee.department }}</div>
+                    {% endif %}
+                  </div>
+                </div>
+              </td>
+              <td>{{ f.start_date|to_bs_short }}</td>
+              <td>{{ f.end_date|to_bs_short }}</td>
+              <td>{{ f.location|default:"—" }}</td>
+              <td class="clickable-cell" title="{{ f.reason }}" data-full-text="{{ f.reason }}" data-modal-title="Field Work Purpose">
+                {{ f.reason|truncatechars:40|default:"—" }}
+              </td>
+              <td>{{ f.created_at|to_bs_short }}</td>
+              <td>
+                {% if f.status == "approved" %}
+                  <span class="badge approved">Approved</span>
+                {% elif f.status == "pending" %}
+                  <span class="badge pending">Pending</span>
+                {% elif f.status == "rejected" %}
+                  <span class="badge rejected">Rejected</span>
+                {% else %}
+                  <span class="badge cancelled">{{ f.status|title }}</span>
+                {% endif %}
+              </td>
+              <td>
+                {% if f.decision_note %}
+                  <span class="clickable-cell" title="{{ f.decision_note }}" data-full-text="{{ f.decision_note }}" data-modal-title="Decision Note">
+                    {{ f.decision_note|truncatechars:30 }}
+                  </span>
+                {% else %}
+                  <span style="color:var(--color-text-muted);">—</span>
+                {% endif %}
+              </td>
+            </tr>
+          {% empty %}
+            <tr>
+              <td colspan="9" class="empty-state">No field work requests found.</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    {% if field_work_requests.paginator.num_pages > 1 %}
+      <div class="pagination-wrapper">
+        <span>Showing {{ field_work_requests.start_index }}–{{ field_work_requests.end_index }} of {{ field_work_requests.paginator.count }} requests</span>
+        <div class="pagination-pages">
+          {% if field_work_requests.has_previous %}
+            <a href="?{% param_replace page_fw=field_work_requests.previous_page_number %}" class="page-btn" data-tab="fieldwork">«</a>
+          {% else %}
+            <span class="page-btn disabled">«</span>
+          {% endif %}
+
+          {% for p in field_work_requests.paginator.page_range %}
+            {% if p == field_work_requests.number %}
+              <span class="page-btn active">{{ p }}</span>
+            {% elif p >= field_work_requests.number|add:"-2" and p <= field_work_requests.number|add:"2" %}
+              <a href="?{% param_replace page_fw=p %}" class="page-btn" data-tab="fieldwork">{{ p }}</a>
+            {% endif %}
+          {% endfor %}
+
+          {% if field_work_requests.has_next %}
+            <a href="?{% param_replace page_fw=field_work_requests.next_page_number %}" class="page-btn" data-tab="fieldwork">»</a>
+          {% else %}
+            <span class="page-btn disabled">»</span>
+          {% endif %}
+        </div>
+      </div>
+    {% endif %}
+  </div>
+</div>
+
+<!-- Decision Modal -->
+<div id="decision-modal" class="modal-bg">
+  <div class="modal">
+    <div class="modal-header">
+      <span class="modal-title" id="modal-title">Confirm Action</span>
+      <button class="modal-close" onclick="closeDecisionModal()">×</button>
+    </div>
+    <form method="post" id="modal-form" class="modal-body" style="display: flex; flex-direction: column; gap: 1rem;">
+      {% csrf_token %}
+      <input type="hidden" name="next" value="{{ request.get_full_path }}">
+
+      <div id="modal-sub" style="font-size: 0.85rem; color: var(--color-text-muted); margin-bottom: 0.5rem; font-weight: 600;"></div>
+
+      <div class="form-group">
+        <label for="modal-note">Note <span style="font-weight:400; text-transform:none;">(optional)</span></label>
+        <textarea name="note" id="modal-note" rows="3" placeholder="Add a note..."></textarea>
+      </div>
+
+      <div class="modal-footer" style="padding: 1rem 0 0 0; border-top: 1px solid var(--color-border); margin-top: 0.5rem; display: flex; gap: 10px; justify-content: flex-end; background: none;">
+        <button type="button" class="btn btn-outline" onclick="closeDecisionModal()">Cancel</button>
+        <button type="submit" id="modal-submit" class="btn btn-primary">Confirm</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+{% endblock %}
+
+{% block extra_js %}
+<script>
+  // Decision modal logic
+  const decisionModal   = document.getElementById('decision-modal');
+  const decisionForm    = document.getElementById('modal-form');
+  const decisionTitle   = document.getElementById('modal-title');
+  const decisionSub     = document.getElementById('modal-sub');
+  const decisionNote    = document.getElementById('modal-note');
+  const decisionSubmit  = document.getElementById('modal-submit');
+
+  function buildActionUrl(action, type, id) {
+    if (type === 'leave') {
+      return `/leaves/${action}/${id}/`;
+    }
+    return `/leaves/${action}/${type}/${id}/`;
+  }
+
+  function openDecisionModal(action, type, id, employee, typeLabel) {
+    const isApprove = action === 'approve';
+
+    decisionTitle.textContent  = isApprove ? 'Approve Request' : 'Reject Request';
+    decisionSub.textContent    = `${employee} — ${typeLabel}`;
+    decisionSubmit.textContent = isApprove ? '✓ Approve' : '✗ Reject';
+
+    if (isApprove) {
+      decisionSubmit.className = 'btn btn-primary';
+    } else {
+      decisionSubmit.className = 'btn btn-danger';
+    }
+    decisionSubmit.style.background = '';
+
+    decisionForm.action  = buildActionUrl(action, type, id);
+    decisionNote.value   = '';
+    decisionNote.placeholder = isApprove
+      ? 'Add a note for the employee...'
+      : 'Reason for rejection...';
+
+    decisionModal.classList.add('open');
+    setTimeout(() => decisionNote.focus(), 50);
+  }
+
+  function closeDecisionModal() {
+    decisionModal.classList.remove('open');
+  }
+
+  decisionModal.addEventListener('click', (e) => {
+    if (e.target === decisionModal) closeDecisionModal();
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') closeDecisionModal();
+  });
+
+  // Tab switching logic with session preservation and URL params
+  document.addEventListener("DOMContentLoaded", function() {
+    const tabs = document.querySelectorAll("#request-tabs .tab");
+    const panels = document.querySelectorAll(".tab-panel");
+
+    function setActiveTab(tabName) {
+      tabs.forEach(t => {
+        if (t.dataset.tab === tabName) {
+          t.classList.add("active");
+        } else {
+          t.classList.remove("active");
+        }
+      });
+      panels.forEach(p => {
+        if (p.dataset.panel === tabName) {
+          p.style.display = "";
+        } else {
+          p.style.display = "none";
+        }
+      });
+      try {
+        sessionStorage.setItem("team_leaves_active_tab", tabName);
+      } catch(e) {}
+    }
+
+    tabs.forEach(tab => {
+      tab.addEventListener("click", function() {
+        const tabName = this.dataset.tab;
+        setActiveTab(tabName);
+      });
+    });
+
+    // Check pagination link clicks to remember which tab is active
+    document.querySelectorAll(".page-btn[data-tab]").forEach(btn => {
+      btn.addEventListener("click", function() {
+        const tab = this.dataset.tab;
+        if (tab) {
+          sessionStorage.setItem("team_leaves_active_tab", tab);
+        }
+      });
+    });
+
+    const urlParams = new URLSearchParams(window.location.search);
+    let targetTab = null;
+    if (urlParams.has("page_att")) {
+      targetTab = "attendance";
+    } else if (urlParams.has("page_hol")) {
+      targetTab = "holiday";
+    } else if (urlParams.has("page_fw")) {
+      targetTab = "fieldwork";
+    } else if (urlParams.has("page_leaves")) {
+      targetTab = "leaves";
+    }
+
+    const savedTab = targetTab || sessionStorage.getItem("team_leaves_active_tab");
+    if (savedTab && document.querySelector(`#request-tabs .tab[data-tab="${savedTab}"]`)) {
+      setActiveTab(savedTab);
+    }
+  });
+</script>
+{% endblock %}

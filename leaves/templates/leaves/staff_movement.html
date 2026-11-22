@@ -122,33 +122,98 @@
     flex-shrink: 0;
   }
 
-  /* Modern Pill Tag Services */
-  .service-group-title {
-    font-size: 0.68rem;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-    color: var(--color-text-muted);
-    margin: 8px 0 5px 0;
+  /* Type of Work Selector Tabs */
+  .work-type-tabs {
     display: flex;
     align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+    margin: 8px 0 10px 0;
+  }
+  .work-tab-label {
+    font-size: 0.72rem;
+    font-weight: 700;
+    color: var(--color-text-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    margin-right: 4px;
+    display: inline-flex;
+    align-items: center;
     gap: 4px;
+  }
+  .work-tab-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 13px;
+    border-radius: 20px;
+    border: 1.5px solid var(--color-border);
+    background: var(--color-card, #ffffff);
+    color: var(--color-text-muted);
+    font-size: 0.78rem;
+    font-weight: 600;
+    font-family: inherit;
+    cursor: pointer;
+    transition: all 0.15s ease;
+    user-select: none;
+  }
+  .work-tab-btn:hover {
+    border-color: var(--color-primary);
+    color: var(--color-primary);
+    background: rgba(37, 99, 235, 0.05);
+  }
+  .work-tab-btn.active {
+    background: var(--color-primary, #2563eb);
+    color: #ffffff !important;
+    border-color: var(--color-primary, #2563eb);
+    box-shadow: 0 1px 3px rgba(37, 99, 235, 0.25);
+  }
+  .work-tab-btn .tab-badge {
+    background: rgba(255, 255, 255, 0.28);
+    color: #ffffff;
+    font-size: 0.68rem;
+    padding: 1px 7px;
+    border-radius: 10px;
+    font-weight: 700;
+  }
+  .work-tab-btn:not(.active) .tab-badge {
+    background: var(--color-primary);
+    color: #ffffff;
+  }
+  .service-group {
+    background: var(--input-bg);
+    border: 1.2px solid var(--color-border);
+    border-radius: 8px;
+    padding: 10px 12px;
+    margin-bottom: 8px;
+  }
+  .service-group-heading {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.74rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    color: var(--color-primary);
+    margin: 2px 0 8px 0;
+    padding-bottom: 4px;
+    border-bottom: 1px dashed var(--color-border-light);
   }
   .service-pill-row {
     display: flex;
     flex-wrap: wrap;
     gap: 6px;
-    margin-bottom: 8px;
   }
   .service-pill {
     display: inline-flex;
     align-items: center;
     gap: 5px;
     padding: 5px 11px;
-    background: var(--input-bg);
+    background: var(--color-card);
     border: 1.2px solid var(--color-border);
     border-radius: 20px;
-    font-size: 0.78rem;
+    font-size: 0.75rem;
     font-weight: 500;
     color: var(--color-text);
     cursor: pointer;
@@ -163,9 +228,9 @@
     display: none;
   }
   .service-pill:has(input:checked) {
-    background: var(--color-primary-light);
-    color: var(--color-primary);
-    border-color: var(--color-primary);
+    background: var(--color-info-bg);
+    color: var(--color-info-text);
+    border-color: var(--color-info-border);
     font-weight: 700;
     box-shadow: 0 0 0 1px var(--color-focus-glow);
   }
@@ -305,11 +370,11 @@
   /* Service tag badges in tables */
   .service-tag {
     display: inline-block;
-    padding: 2px 7px;
+    padding: 2px 8px;
     margin: 2px 2px 2px 0;
-    background: var(--color-primary-light);
-    color: var(--color-primary);
-    border: 1px solid var(--color-focus-glow);
+    background: var(--color-info-bg);
+    color: var(--color-info-text);
+    border: 1px solid var(--color-info-border);
     border-radius: 12px;
     font-size: 0.72rem;
     font-weight: 600;
@@ -319,9 +384,9 @@
   .stop-badge {
     display: inline-block;
     padding: 1px 6px;
-    background: #f1f5f9;
-    color: #475569;
-    border: 1px solid #cbd5e1;
+    background: var(--input-bg);
+    color: var(--color-text-muted);
+    border: 1px solid var(--color-border);
     border-radius: 4px;
     font-size: 0.68rem;
     font-weight: 700;
@@ -480,6 +545,21 @@
           <small class="filter-spacer" style="font-size:0.7rem;min-height:1.1em;">&nbsp;</small>
         </div>
 
+        <div style="display: flex; flex-direction: column; gap: 4px;">
+          <label style="font-size: 0.75rem; color: var(--color-text-muted); font-weight: 600;">Purpose</label>
+          <select name="purpose" style="min-width: 170px; padding: 10px 14px; background: var(--input-bg); border: 1.5px solid var(--color-border); border-radius: var(--radius-sm); font-size: 0.88rem; color: var(--color-text); font-family: inherit;">
+            <option value="" {% if not filter_purpose %}selected{% endif %}>All Purposes</option>
+            <option value="main" {% if filter_purpose == 'main' %}selected{% endif %}>🔧 AMC &amp; Repair (Main)</option>
+            <option value="amc" {% if filter_purpose == 'amc' %}selected{% endif %}>AMC Support</option>
+            <option value="repair" {% if filter_purpose == 'repair' %}selected{% endif %}>Repair / Service</option>
+            <option value="goods_bill_delivery" {% if filter_purpose == 'goods_bill_delivery' %}selected{% endif %}>Goods / bill delivery</option>
+            <option value="goods_pickup" {% if filter_purpose == 'goods_pickup' %}selected{% endif %}>Goods pickup</option>
+            <option value="document_delivery" {% if filter_purpose == 'document_delivery' %}selected{% endif %}>Document delivery</option>
+            <option value="bank" {% if filter_purpose == 'bank' %}selected{% endif %}>Bank visit</option>
+          </select>
+          <small class="filter-spacer" style="font-size:0.7rem;min-height:1.1em;">&nbsp;</small>
+        </div>
+
         <div class="filter-actions" style="display: flex; flex-direction: column; gap: 4px;">
           <div style="display: flex; gap: 8px; flex-wrap: wrap;">
             <button type="submit" class="btn btn-primary btn-sm">Filter</button>
@@ -488,10 +568,14 @@
             {% else %}
               <a href="{% url 'staff_movement' %}" class="btn btn-outline btn-sm">Today</a>
             {% endif %}
-            <a href="{% url 'staff_movement_export_pdf' %}?date_from={{ filter_date_from|default:'' }}&date_to={{ filter_date_to|default:'' }}&employee={{ filter_employee_id|default:'' }}&client={{ filter_client|urlencode }}&all={% if show_all %}1{% endif %}" target="_blank" class="btn btn-outline btn-sm" style="display:inline-flex;align-items:center;gap:4px;" title="Export company PDF report for current filters">
+            <a href="{% url 'staff_movement_export_pdf' %}?date_from={{ filter_date_from|default:'' }}&date_to={{ filter_date_to|default:'' }}&employee={{ filter_employee_id|default:'' }}&client={{ filter_client|urlencode }}&purpose={{ filter_purpose|default:'' }}&all={% if show_all %}1{% endif %}" target="_blank" class="btn btn-outline btn-sm" style="display:inline-flex;align-items:center;gap:4px;" title="Export company PDF report for current filters">
               <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg>
               Export PDF Report
             </a>
+            <button type="button" class="btn btn-outline btn-sm" id="btn-toggle-select-manager" onclick="toggleTableSelectMode('manager')" style="display:inline-flex;align-items:center;gap:4px;" title="Select specific visits to export">
+              <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11"/></svg>
+              Select Visits
+            </button>
           </div>
         </div>
       </form>
@@ -521,10 +605,28 @@
         — {{ movements|length }} record{{ movements|length|pluralize }}
       </span>
     </div>
+
+    <!-- Manager Selective Export Toolbar (initially hidden) -->
+    <div id="manager-selection-bar" style="display:none; padding:10px 16px; background:#f0fdf4; border-bottom:1px solid #bbf7d0; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px;">
+      <div style="font-size:0.85rem; font-weight:600; color:#166534; display:flex; align-items:center; gap:8px;">
+        <span>Selected: <strong id="manager-selected-count">{{ movements|length }}</strong> of {{ movements|length }} visit{{ movements|length|pluralize }}</span>
+      </div>
+      <div style="display:flex; align-items:center; gap:8px;">
+        <button type="button" class="btn btn-primary btn-sm" id="btn-export-selected-manager" onclick="exportSelectedMovements('manager')" style="display:inline-flex;align-items:center;gap:5px;">
+          <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+          Export Selected (<span id="manager-btn-count">{{ movements|length }}</span>) as PDF
+        </button>
+        <button type="button" class="btn btn-outline btn-sm" onclick="toggleTableSelectMode('manager')">✕ Cancel</button>
+      </div>
+    </div>
+
     <div class="table-responsive">
       <table>
         <thead>
           <tr>
+            <th class="col-table-select-manager" style="display:none;width:36px;text-align:center;">
+              <input type="checkbox" id="manager-master-cb" checked onchange="toggleAllTableCheckboxes('manager', this)" title="Select / Deselect All">
+            </th>
             <th>Employee</th>
             <th>Date (AD / BS)</th>
             <th>Client / Destinations</th>
@@ -539,18 +641,21 @@
         <tbody>
           {% for m in movements %}
             <tr>
+              <td class="col-table-select-manager" style="display:none;text-align:center;">
+                <input type="checkbox" class="table-cb-manager" value="{{ m.id }}" checked onchange="onTableCheckboxChange('manager')">
+              </td>
               <td>
                 <div style="display: flex; align-items: center; gap: 8px;">
                   <span class="avatar avatar-sm">{{ m.employee.initials }}</span>
                   {{ m.employee.get_full_name|default:m.employee.username }}
                   {% if m.logged_on_behalf %}
-                    <span class="badge" style="background:var(--color-primary-light);color:var(--color-primary);font-size:0.7rem;" title="Logged by {{ m.logged_by.get_full_name|default:m.logged_by.username }}">Proxy-logged</span>
+                    <span class="badge proxy-badge" style="font-size:0.7rem;" title="Logged by {{ m.logged_by.get_full_name|default:m.logged_by.username }}">Proxy-logged</span>
                   {% endif %}
                 </div>
               </td>
               <td>
                 {{ m.date|date:"Y-m-d" }}
-                <span style="display:block;font-size:0.75rem;color:var(--color-primary);">{{ m.date_bs }}</span>
+                <span style="display:block;font-size:0.75rem;color:var(--color-info-text);font-weight:600;">{{ m.date_bs }}</span>
               </td>
               <td style="font-weight: 600;">
                 {% if m.matching_stops %}
@@ -559,7 +664,7 @@
                       <div style="margin-bottom:6px;padding-bottom:4px;{% if not forloop.last %}border-bottom:1px dashed var(--color-border-light);{% endif %}">
                         <span style="font-weight:700;color:var(--color-text);">{% if m.matching_stops|length > 1 %}{{ forloop.counter }}. {% endif %}{{ s.client }}</span>
                         {% if s.purpose_type %}
-                          <span class="badge" style="background:var(--color-primary-light);color:var(--color-primary);font-size:0.68rem;padding:1px 6px;border-radius:10px;margin-left:4px;">{{ s.get_purpose_type_display }}</span>
+                          <span class="badge purpose-tag" style="font-size:0.68rem;padding:2px 8px;border-radius:10px;margin-left:4px;">{{ s.get_purpose_type_display }}</span>
                         {% endif %}
                       </div>
                     {% endfor %}
@@ -567,7 +672,7 @@
                 {% else %}
                   {{ m.client }}
                   {% if m.purpose_type %}
-                    <span class="badge" style="background:var(--color-primary-light);color:var(--color-primary);font-size:0.68rem;padding:1px 6px;border-radius:10px;margin-left:4px;">{{ m.get_purpose_type_display }}</span>
+                    <span class="badge purpose-tag" style="font-size:0.68rem;padding:2px 8px;border-radius:10px;margin-left:4px;">{{ m.get_purpose_type_display }}</span>
                   {% endif %}
                 {% endif %}
               </td>
@@ -589,7 +694,7 @@
                   {% if m.cancellation_reason %}
                     <span class="clickable-cell" style="display:block;font-size:0.75rem;color:var(--color-text-muted);" title="{{ m.cancellation_reason }}" data-full-text="{{ m.cancellation_reason }}" data-modal-title="Cancellation Reason">{{ m.cancellation_reason|truncatechars:30 }}</span>
                   {% endif %}
-                {% elif m.matching_stops %}
+                {% elif m.matching_stops|length > 1 %}
                   {% for s in m.matching_stops %}
                     <div style="margin-bottom:4px;">
                       {% if s.in_time %}
@@ -599,6 +704,20 @@
                       {% endif %}
                     </div>
                   {% endfor %}
+                  {% if m.assistant_links.all and not m.uniform_in_time %}
+                    <div style="margin-top:4px;padding-top:4px;border-top:1px dashed var(--color-border-light);">
+                      {% for grp_time, names in m.in_time_groups %}
+                        <div class="participant-row">
+                          {% if grp_time %}
+                            <span class="badge approved" style="font-size:0.7rem;">{{ grp_time|time:"H:i" }}</span>
+                          {% else %}
+                            <a href="{% url 'staff_movement_edit' m.id %}" class="badge rejected" style="text-decoration:none;cursor:pointer;font-size:0.7rem;" title="Click to mark return">Out</a>
+                          {% endif %}
+                          <span style="font-size:0.75rem;">{{ names|join:", " }}</span>
+                        </div>
+                      {% endfor %}
+                    </div>
+                  {% endif %}
                 {% elif m.uniform_in_time %}
                   <span class="badge approved">{{ m.uniform_in_time|time:"H:i" }}</span>
                 {% elif m.all_out %}
@@ -750,7 +869,7 @@
       {% csrf_token %}
 
       {% if is_edit and can_edit_all %}
-        <div style="margin-bottom:16px;padding:10px 14px;background:var(--color-primary-light);border-radius:var(--radius-sm);font-size:0.85rem;color:var(--color-primary);">
+        <div style="margin-bottom:16px;padding:10px 14px;background:var(--color-info-bg);border:1px solid var(--color-info-border);border-radius:var(--radius-sm);font-size:0.85rem;color:var(--color-info-text);">
           Editing record for <strong>{{ movement.employee.get_full_name|default:movement.employee.username }}</strong>
           — {{ movement.client }} on {{ movement.date_bs }} ({{ movement.date|date:"Y-m-d" }})
         </div>
@@ -773,7 +892,7 @@
                       <svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
                       Date *
                     </span>
-                    <span id="date-bs-badge" style="font-size:0.72rem;font-weight:700;color:var(--color-primary);background:var(--color-primary-light);padding:2px 8px;border-radius:12px;"></span>
+                    <span id="date-bs-badge" style="font-size:0.72rem;font-weight:700;color:var(--color-info-text);background:var(--color-info-bg);border:1px solid var(--color-info-border);padding:2px 8px;border-radius:12px;"></span>
                   </div>
                   <input type="date" id="date" value="{{ today|date:'Y-m-d' }}" disabled style="width:100%;font-size:0.92rem;font-weight:600;padding:8px 10px;background:var(--input-bg);border:1.2px solid var(--color-border);border-radius:6px;color:var(--color-text);cursor:default;">
                   <input type="hidden" name="date" value="{{ today|date:'Y-m-d' }}">
@@ -854,33 +973,54 @@
                     </div>
                   </div>
 
-                  <!-- Grouped Service Pills -->
-                  <div class="service-group-title">
-                    <svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
-                    Repair &amp; Support
-                  </div>
-                  <div class="service-pill-row">
-                    {% for svc in service_repair_support %}
-                      <label class="service-pill">
-                        <input type="checkbox" name="stop_services_0" value="{{ svc }}">
-                        <span class="pill-check">✓</span>
-                        <span>{{ svc }}</span>
-                      </label>
-                    {% endfor %}
-                  </div>
+                  <!-- Type of Work Tabs & Services -->
+                  <div class="services-wrapper" style="margin-top:10px;margin-bottom:6px;">
+                    <div class="work-type-tabs">
+                      <span class="work-tab-label">
+                        <svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 20h9M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+                        Type of Work:
+                      </span>
+                      <button type="button" class="work-tab-btn" data-tab="repair" onclick="toggleWorkTab(this, 'repair')">
+                        <svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
+                        Repair &amp; Support <span class="tab-badge" style="display:none;"></span>
+                      </button>
+                      <button type="button" class="work-tab-btn" data-tab="setup_install" onclick="toggleWorkTab(this, 'setup_install')">
+                        <svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+                        Setup &amp; Installation <span class="tab-badge" style="display:none;"></span>
+                      </button>
+                    </div>
 
-                  <div class="service-group-title">
-                    <svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
-                    Setup &amp; Installation
-                  </div>
-                  <div class="service-pill-row">
-                    {% for svc in service_setup_install %}
-                      <label class="service-pill">
-                        <input type="checkbox" name="stop_services_0" value="{{ svc }}">
-                        <span class="pill-check">✓</span>
-                        <span>{{ svc }}</span>
-                      </label>
-                    {% endfor %}
+                    <div class="service-group" data-group="repair" style="display:none;">
+                      <div class="service-group-heading" style="display:none;">
+                        <svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
+                        Repair &amp; Support
+                      </div>
+                      <div class="service-pill-row">
+                        {% for svc in service_repair_support %}
+                          <label class="service-pill">
+                            <input type="checkbox" name="stop_services_0" value="{{ svc }}">
+                            <span class="pill-check">✓</span>
+                            <span>{{ svc }}</span>
+                          </label>
+                        {% endfor %}
+                      </div>
+                    </div>
+
+                    <div class="service-group" data-group="setup_install" style="display:none;">
+                      <div class="service-group-heading" style="display:none;">
+                        <svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+                        Setup &amp; Installation
+                      </div>
+                      <div class="service-pill-row">
+                        {% for svc in service_setup_install %}
+                          <label class="service-pill">
+                            <input type="checkbox" name="stop_services_0" value="{{ svc }}">
+                            <span class="pill-check">✓</span>
+                            <span>{{ svc }}</span>
+                          </label>
+                        {% endfor %}
+                      </div>
+                    </div>
                   </div>
 
                   <div class="form-group" style="margin-top:6px;margin-bottom:0;">
@@ -959,33 +1099,54 @@
                       </div>
                     </div>
 
-                    <!-- Grouped Service Pills -->
-                    <div class="service-group-title">
-                      <svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
-                      Repair &amp; Support
-                    </div>
-                    <div class="service-pill-row">
-                      {% for svc in service_repair_support %}
-                        <label class="service-pill">
-                          <input type="checkbox" name="edit_stop_services_{{ forloop.parentloop.counter0 }}" value="{{ svc }}" {% if s.services and svc in s.services %}checked{% endif %}>
-                          <span class="pill-check">✓</span>
-                          <span>{{ svc }}</span>
-                        </label>
-                      {% endfor %}
-                    </div>
+                    <!-- Type of Work Tabs & Services -->
+                    <div class="services-wrapper" style="margin-top:10px;margin-bottom:6px;">
+                      <div class="work-type-tabs">
+                        <span class="work-tab-label">
+                          <svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 20h9M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+                          Type of Work:
+                        </span>
+                        <button type="button" class="work-tab-btn" data-tab="repair" onclick="toggleWorkTab(this, 'repair')">
+                          <svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
+                          Repair &amp; Support <span class="tab-badge" style="display:none;"></span>
+                        </button>
+                        <button type="button" class="work-tab-btn" data-tab="setup_install" onclick="toggleWorkTab(this, 'setup_install')">
+                          <svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+                          Setup &amp; Installation <span class="tab-badge" style="display:none;"></span>
+                        </button>
+                      </div>
 
-                    <div class="service-group-title">
-                      <svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
-                      Setup &amp; Installation
-                    </div>
-                    <div class="service-pill-row">
-                      {% for svc in service_setup_install %}
-                        <label class="service-pill">
-                          <input type="checkbox" name="edit_stop_services_{{ forloop.parentloop.counter0 }}" value="{{ svc }}" {% if s.services and svc in s.services %}checked{% endif %}>
-                          <span class="pill-check">✓</span>
-                          <span>{{ svc }}</span>
-                        </label>
-                      {% endfor %}
+                      <div class="service-group" data-group="repair" style="display:none;">
+                        <div class="service-group-heading" style="display:none;">
+                          <svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
+                          Repair &amp; Support
+                        </div>
+                        <div class="service-pill-row">
+                          {% for svc in service_repair_support %}
+                            <label class="service-pill">
+                              <input type="checkbox" name="edit_stop_services_{{ forloop.parentloop.counter0 }}" value="{{ svc }}" {% if s.services and svc in s.services %}checked{% endif %}>
+                              <span class="pill-check">✓</span>
+                              <span>{{ svc }}</span>
+                            </label>
+                          {% endfor %}
+                        </div>
+                      </div>
+
+                      <div class="service-group" data-group="setup_install" style="display:none;">
+                        <div class="service-group-heading" style="display:none;">
+                          <svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+                          Setup &amp; Installation
+                        </div>
+                        <div class="service-pill-row">
+                          {% for svc in service_setup_install %}
+                            <label class="service-pill">
+                              <input type="checkbox" name="edit_stop_services_{{ forloop.parentloop.counter0 }}" value="{{ svc }}" {% if s.services and svc in s.services %}checked{% endif %}>
+                              <span class="pill-check">✓</span>
+                              <span>{{ svc }}</span>
+                            </label>
+                          {% endfor %}
+                        </div>
+                      </div>
                     </div>
 
                     <div class="form-group" style="margin-top:6px;margin-bottom:0;">
@@ -1040,32 +1201,54 @@
                       </div>
                     </div>
 
-                    <div class="service-group-title">
-                      <svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
-                      Repair &amp; Support
-                    </div>
-                    <div class="service-pill-row">
-                      {% for svc in service_repair_support %}
-                        <label class="service-pill">
-                          <input type="checkbox" name="edit_stop_services_0" value="{{ svc }}">
-                          <span class="pill-check">✓</span>
-                          <span>{{ svc }}</span>
-                        </label>
-                      {% endfor %}
-                    </div>
+                    <!-- Type of Work Tabs & Services -->
+                    <div class="services-wrapper" style="margin-top:10px;margin-bottom:6px;">
+                      <div class="work-type-tabs">
+                        <span class="work-tab-label">
+                          <svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 20h9M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+                          Type of Work:
+                        </span>
+                        <button type="button" class="work-tab-btn" data-tab="repair" onclick="toggleWorkTab(this, 'repair')">
+                          <svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
+                          Repair &amp; Support <span class="tab-badge" style="display:none;"></span>
+                        </button>
+                        <button type="button" class="work-tab-btn" data-tab="setup_install" onclick="toggleWorkTab(this, 'setup_install')">
+                          <svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+                          Setup &amp; Installation <span class="tab-badge" style="display:none;"></span>
+                        </button>
+                      </div>
 
-                    <div class="service-group-title">
-                      <svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
-                      Setup &amp; Installation
-                    </div>
-                    <div class="service-pill-row">
-                      {% for svc in service_setup_install %}
-                        <label class="service-pill">
-                          <input type="checkbox" name="edit_stop_services_0" value="{{ svc }}">
-                          <span class="pill-check">✓</span>
-                          <span>{{ svc }}</span>
-                        </label>
-                      {% endfor %}
+                      <div class="service-group" data-group="repair" style="display:none;">
+                        <div class="service-group-heading" style="display:none;">
+                          <svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
+                          Repair &amp; Support
+                        </div>
+                        <div class="service-pill-row">
+                          {% for svc in service_repair_support %}
+                            <label class="service-pill">
+                              <input type="checkbox" name="edit_stop_services_0" value="{{ svc }}">
+                              <span class="pill-check">✓</span>
+                              <span>{{ svc }}</span>
+                            </label>
+                          {% endfor %}
+                        </div>
+                      </div>
+
+                      <div class="service-group" data-group="setup_install" style="display:none;">
+                        <div class="service-group-heading" style="display:none;">
+                          <svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+                          Setup &amp; Installation
+                        </div>
+                        <div class="service-pill-row">
+                          {% for svc in service_setup_install %}
+                            <label class="service-pill">
+                              <input type="checkbox" name="edit_stop_services_0" value="{{ svc }}">
+                              <span class="pill-check">✓</span>
+                              <span>{{ svc }}</span>
+                            </label>
+                          {% endfor %}
+                        </div>
+                      </div>
                     </div>
 
                     <div class="form-group" style="margin-top:6px;margin-bottom:0;">
@@ -1127,33 +1310,54 @@
                     </div>
                   </div>
 
-                  <!-- Services Checklist for this Stop -->
-                  <div class="service-group-title">
-                    <svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
-                    Repair &amp; Support Performed
-                  </div>
-                  <div class="service-pill-row">
-                    {% for svc in service_repair_support %}
-                      <label class="service-pill">
-                        <input type="checkbox" name="stop_services_{{ s.id }}[]" value="{{ svc }}" {% if s.services and svc in s.services %}checked{% endif %}>
-                        <span class="pill-check">✓</span>
-                        <span>{{ svc }}</span>
-                      </label>
-                    {% endfor %}
-                  </div>
+                  <!-- Type of Work Tabs & Services Checklist for this Stop -->
+                  <div class="services-wrapper" style="margin-top:10px;margin-bottom:6px;">
+                    <div class="work-type-tabs">
+                      <span class="work-tab-label">
+                        <svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 20h9M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+                        Type of Work:
+                      </span>
+                      <button type="button" class="work-tab-btn" data-tab="repair" onclick="toggleWorkTab(this, 'repair')">
+                        <svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
+                        Repair &amp; Support <span class="tab-badge" style="display:none;"></span>
+                      </button>
+                      <button type="button" class="work-tab-btn" data-tab="setup_install" onclick="toggleWorkTab(this, 'setup_install')">
+                        <svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+                        Setup &amp; Installation <span class="tab-badge" style="display:none;"></span>
+                      </button>
+                    </div>
 
-                  <div class="service-group-title">
-                    <svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
-                    Setup &amp; Installation Performed
-                  </div>
-                  <div class="service-pill-row">
-                    {% for svc in service_setup_install %}
-                      <label class="service-pill">
-                        <input type="checkbox" name="stop_services_{{ s.id }}[]" value="{{ svc }}" {% if s.services and svc in s.services %}checked{% endif %}>
-                        <span class="pill-check">✓</span>
-                        <span>{{ svc }}</span>
-                      </label>
-                    {% endfor %}
+                    <div class="service-group" data-group="repair" style="display:none;">
+                      <div class="service-group-heading" style="display:none;">
+                        <svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
+                        Repair &amp; Support Performed
+                      </div>
+                      <div class="service-pill-row">
+                        {% for svc in service_repair_support %}
+                          <label class="service-pill">
+                            <input type="checkbox" name="stop_services_{{ s.id }}[]" value="{{ svc }}" {% if s.services and svc in s.services %}checked{% endif %}>
+                            <span class="pill-check">✓</span>
+                            <span>{{ svc }}</span>
+                          </label>
+                        {% endfor %}
+                      </div>
+                    </div>
+
+                    <div class="service-group" data-group="setup_install" style="display:none;">
+                      <div class="service-group-heading" style="display:none;">
+                        <svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+                        Setup &amp; Installation Performed
+                      </div>
+                      <div class="service-pill-row">
+                        {% for svc in service_setup_install %}
+                          <label class="service-pill">
+                            <input type="checkbox" name="stop_services_{{ s.id }}[]" value="{{ svc }}" {% if s.services and svc in s.services %}checked{% endif %}>
+                            <span class="pill-check">✓</span>
+                            <span>{{ svc }}</span>
+                          </label>
+                        {% endfor %}
+                      </div>
+                    </div>
                   </div>
 
                   <!-- Department / Section / Position Breakdown Repeater -->
@@ -1366,6 +1570,21 @@
             <small class="filter-spacer" style="font-size:0.7rem;min-height:1.1em;">&nbsp;</small>
           </div>
 
+          <div style="display: flex; flex-direction: column; gap: 4px;">
+            <label style="font-size: 0.75rem; color: var(--color-text-muted); font-weight: 600;">Purpose</label>
+            <select name="purpose" style="min-width: 170px; padding: 10px 14px; background: var(--input-bg); border: 1.5px solid var(--color-border); border-radius: var(--radius-sm); font-size: 0.88rem; color: var(--color-text); font-family: inherit;">
+              <option value="" {% if not admin_filter_purpose %}selected{% endif %}>All Purposes</option>
+              <option value="main" {% if admin_filter_purpose == 'main' %}selected{% endif %}>🔧 AMC &amp; Repair (Main)</option>
+              <option value="amc" {% if admin_filter_purpose == 'amc' %}selected{% endif %}>AMC Support</option>
+              <option value="repair" {% if admin_filter_purpose == 'repair' %}selected{% endif %}>Repair / Service</option>
+              <option value="goods_bill_delivery" {% if admin_filter_purpose == 'goods_bill_delivery' %}selected{% endif %}>Goods / bill delivery</option>
+              <option value="goods_pickup" {% if admin_filter_purpose == 'goods_pickup' %}selected{% endif %}>Goods pickup</option>
+              <option value="document_delivery" {% if admin_filter_purpose == 'document_delivery' %}selected{% endif %}>Document delivery</option>
+              <option value="bank" {% if admin_filter_purpose == 'bank' %}selected{% endif %}>Bank visit</option>
+            </select>
+            <small class="filter-spacer" style="font-size:0.7rem;min-height:1.1em;">&nbsp;</small>
+          </div>
+
           <div class="filter-actions" style="display: flex; flex-direction: column; gap: 4px;">
             <div style="display: flex; gap: 8px; flex-wrap: wrap;">
               <button type="submit" class="btn btn-primary btn-sm">Filter</button>
@@ -1374,10 +1593,14 @@
               {% else %}
                 <a href="{% url 'staff_movement' %}" class="btn btn-outline btn-sm">Today</a>
               {% endif %}
-              <a href="{% url 'staff_movement_export_pdf' %}?date_from={{ admin_filter_date_from|default:'' }}&date_to={{ admin_filter_date_to|default:'' }}&employee={{ admin_filter_employee_id|default:'' }}&client={{ admin_filter_client|urlencode }}&all={% if admin_show_all %}1{% endif %}" target="_blank" class="btn btn-outline btn-sm" style="display:inline-flex;align-items:center;gap:4px;" title="Export company PDF report for current filters">
+              <a href="{% url 'staff_movement_export_pdf' %}?date_from={{ admin_filter_date_from|default:'' }}&date_to={{ admin_filter_date_to|default:'' }}&employee={{ admin_filter_employee_id|default:'' }}&client={{ admin_filter_client|urlencode }}&purpose={{ admin_filter_purpose|default:'' }}&all={% if admin_show_all %}1{% endif %}" target="_blank" class="btn btn-outline btn-sm" style="display:inline-flex;align-items:center;gap:4px;" title="Export company PDF report for current filters">
                 <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg>
                 Export PDF Report
               </a>
+              <button type="button" class="btn btn-outline btn-sm" id="btn-toggle-select-admin" onclick="toggleTableSelectMode('admin')" style="display:inline-flex;align-items:center;gap:4px;" title="Select specific visits to export">
+                <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11"/></svg>
+                Select Visits
+              </button>
             </div>
           </div>
         </form>
@@ -1406,10 +1629,28 @@
           {% endif %}
         </span>
       </div>
+
+      <!-- Admin Selective Export Toolbar (initially hidden) -->
+      <div id="admin-selection-bar" style="display:none; padding:10px 16px; background:#f0fdf4; border-bottom:1px solid #bbf7d0; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px;">
+        <div style="font-size:0.85rem; font-weight:600; color:#166534; display:flex; align-items:center; gap:8px;">
+          <span>Selected: <strong id="admin-selected-count">{{ admin_movements|length }}</strong> of {{ admin_movements|length }} visit{{ admin_movements|length|pluralize }}</span>
+        </div>
+        <div style="display:flex; align-items:center; gap:8px;">
+          <button type="button" class="btn btn-primary btn-sm" id="btn-export-selected-admin" onclick="exportSelectedMovements('admin')" style="display:inline-flex;align-items:center;gap:5px;">
+            <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+            Export Selected (<span id="admin-btn-count">{{ admin_movements|length }}</span>) as PDF
+          </button>
+          <button type="button" class="btn btn-outline btn-sm" onclick="toggleTableSelectMode('admin')">✕ Cancel</button>
+        </div>
+      </div>
+
       <div class="table-responsive">
         <table>
           <thead>
             <tr>
+              <th class="col-table-select-admin" style="display:none;width:36px;text-align:center;">
+                <input type="checkbox" id="admin-master-cb" checked onchange="toggleAllTableCheckboxes('admin', this)" title="Select / Deselect All">
+              </th>
               <th>Employee</th>
               <th>Date (AD / BS)</th>
               <th>Client / Destination</th>
@@ -1424,18 +1665,21 @@
           <tbody>
             {% for m in admin_movements %}
               <tr>
+                <td class="col-table-select-admin" style="display:none;text-align:center;">
+                  <input type="checkbox" class="table-cb-admin" value="{{ m.id }}" checked onchange="onTableCheckboxChange('admin')">
+                </td>
                 <td>
                   <div style="display: flex; align-items: center; gap: 8px;">
                     <span class="avatar avatar-sm">{{ m.employee.initials }}</span>
                     {{ m.employee.get_full_name|default:m.employee.username }}
                     {% if m.logged_on_behalf %}
-                      <span class="badge" style="background:var(--color-primary-light);color:var(--color-primary);font-size:0.7rem;" title="Logged by {{ m.logged_by.get_full_name|default:m.logged_by.username }}">Proxy-logged</span>
+                      <span class="badge proxy-badge" style="font-size:0.7rem;" title="Logged by {{ m.logged_by.get_full_name|default:m.logged_by.username }}">Proxy-logged</span>
                     {% endif %}
                   </div>
                 </td>
                 <td>
                   {{ m.date|date:"Y-m-d" }}
-                  <span style="display:block;font-size:0.75rem;color:var(--color-primary);">{{ m.date_bs }}</span>
+                  <span style="display:block;font-size:0.75rem;color:var(--color-info-text);font-weight:600;">{{ m.date_bs }}</span>
                 </td>
                 <td style="font-weight: 600;">
                   {% if m.matching_stops %}
@@ -1444,7 +1688,7 @@
                         <div style="margin-bottom:4px;">
                           <span style="font-weight:700;color:var(--color-text);">{% if m.matching_stops|length > 1 %}{{ forloop.counter }}. {% endif %}{{ s.client }}</span>
                           {% if s.purpose_type %}
-                            <span class="badge" style="background:var(--color-primary-light);color:var(--color-primary);font-size:0.68rem;padding:1px 6px;border-radius:10px;margin-left:4px;">{{ s.get_purpose_type_display }}</span>
+                            <span class="badge purpose-tag" style="font-size:0.68rem;padding:2px 8px;border-radius:10px;margin-left:4px;">{{ s.get_purpose_type_display }}</span>
                           {% endif %}
                         </div>
                       {% endfor %}
@@ -1452,7 +1696,7 @@
                   {% else %}
                     {{ m.client }}
                     {% if m.purpose_type %}
-                      <span class="badge" style="background:var(--color-primary-light);color:var(--color-primary);font-size:0.68rem;padding:1px 6px;border-radius:10px;margin-left:4px;">{{ m.get_purpose_type_display }}</span>
+                      <span class="badge purpose-tag" style="font-size:0.68rem;padding:2px 8px;border-radius:10px;margin-left:4px;">{{ m.get_purpose_type_display }}</span>
                     {% endif %}
                   {% endif %}
                 </td>
@@ -1474,7 +1718,7 @@
                     {% if m.cancellation_reason %}
                       <span class="clickable-cell" style="display:block;font-size:0.75rem;color:var(--color-text-muted);" title="{{ m.cancellation_reason }}" data-full-text="{{ m.cancellation_reason }}" data-modal-title="Cancellation Reason">{{ m.cancellation_reason|truncatechars:30 }}</span>
                     {% endif %}
-                  {% elif m.matching_stops %}
+                  {% elif m.matching_stops|length > 1 %}
                     {% for s in m.matching_stops %}
                       <div style="margin-bottom:4px;">
                         {% if s.in_time %}
@@ -1484,6 +1728,20 @@
                         {% endif %}
                       </div>
                     {% endfor %}
+                    {% if m.assistant_links.all and not m.uniform_in_time %}
+                      <div style="margin-top:4px;padding-top:4px;border-top:1px dashed var(--color-border-light);">
+                        {% for grp_time, names in m.in_time_groups %}
+                          <div class="participant-row">
+                            {% if grp_time %}
+                              <span class="badge approved" style="font-size:0.7rem;">{{ grp_time|time:"H:i" }}</span>
+                            {% else %}
+                              <a href="{% url 'staff_movement_edit' m.id %}" class="badge rejected" style="text-decoration:none;cursor:pointer;font-size:0.7rem;" title="Click to mark return">Out</a>
+                            {% endif %}
+                            <span style="font-size:0.75rem;">{{ names|join:", " }}</span>
+                          </div>
+                        {% endfor %}
+                      </div>
+                    {% endif %}
                   {% elif m.uniform_in_time %}
                     <span class="badge approved">{{ m.uniform_in_time|time:"H:i" }}</span>
                   {% elif m.all_out %}
@@ -1671,17 +1929,17 @@
               <tr {% if forloop.counter > 5 %}class="history-row-hidden" style="display:none;"{% endif %}>
                 <td>
                   {{ m.date|date:"Y-m-d" }}
-                  <span style="display:block;font-size:0.75rem;color:var(--color-primary);">{{ m.date_bs }}</span>
+                  <span style="display:block;font-size:0.75rem;color:var(--color-info-text);font-weight:600;">{{ m.date_bs }}</span>
                 </td>
                 <td>
                   {% if m.employee_id == request.user.id %}
                     <span style="opacity:0.6;">You</span>
                   {% elif m.logged_by_id == request.user.id %}
                     {{ m.employee.get_full_name|default:m.employee.username }}
-                    <span class="badge" style="background:var(--color-primary-light);color:var(--color-primary);font-size:0.7rem;margin-left:4px;">Logged by you</span>
+                    <span class="badge proxy-badge" style="font-size:0.7rem;margin-left:4px;">Logged by you</span>
                   {% else %}
                     {{ m.employee.get_full_name|default:m.employee.username }}
-                    <span class="badge" style="background:var(--color-primary-light);color:var(--color-primary);font-size:0.7rem;margin-left:4px;">Assisted</span>
+                    <span class="badge proxy-badge" style="font-size:0.7rem;margin-left:4px;">Assisted</span>
                   {% endif %}
                 </td>
                 <td style="font-weight: 600;">
@@ -1691,7 +1949,7 @@
                         <div style="margin-bottom:4px;">
                           <span style="font-weight:700;color:var(--color-text);">{% if m.matching_stops|length > 1 %}{{ forloop.counter }}. {% endif %}{{ s.client }}</span>
                           {% if s.purpose_type %}
-                            <span class="badge" style="background:var(--color-primary-light);color:var(--color-primary);font-size:0.68rem;padding:1px 6px;border-radius:10px;margin-left:4px;">{{ s.get_purpose_type_display }}</span>
+                            <span class="badge purpose-tag" style="font-size:0.68rem;padding:2px 8px;border-radius:10px;margin-left:4px;">{{ s.get_purpose_type_display }}</span>
                           {% endif %}
                         </div>
                       {% endfor %}
@@ -1699,7 +1957,7 @@
                   {% else %}
                     {{ m.client }}
                     {% if m.purpose_type %}
-                      <span class="badge" style="background:var(--color-primary-light);color:var(--color-primary);font-size:0.68rem;padding:1px 6px;border-radius:10px;margin-left:4px;">{{ m.get_purpose_type_display }}</span>
+                      <span class="badge purpose-tag" style="font-size:0.68rem;padding:2px 8px;border-radius:10px;margin-left:4px;">{{ m.get_purpose_type_display }}</span>
                     {% endif %}
                   {% endif %}
                 </td>
@@ -1721,7 +1979,7 @@
                     {% if m.cancellation_reason %}
                       <span class="clickable-cell" style="display:block;font-size:0.75rem;color:var(--color-text-muted);" title="{{ m.cancellation_reason }}" data-full-text="{{ m.cancellation_reason }}" data-modal-title="Cancellation Reason">{{ m.cancellation_reason|truncatechars:30 }}</span>
                     {% endif %}
-                  {% elif m.matching_stops %}
+                  {% elif m.matching_stops|length > 1 %}
                     {% for s in m.matching_stops %}
                       <div style="margin-bottom:4px;">
                         {% if s.in_time %}
@@ -1731,6 +1989,31 @@
                         {% endif %}
                       </div>
                     {% endfor %}
+                    {% if m.assistant_links.all and not m.uniform_in_time %}
+                      <div style="margin-top:4px;padding-top:4px;border-top:1px dashed var(--color-border-light);">
+                        {% if not m.is_primary_for_me and m.my_assistant_link %}
+                          <div class="participant-row">
+                            {% if m.my_assistant_link.in_time %}
+                              <span class="badge approved" style="font-size:0.7rem;">{{ m.my_assistant_link.in_time|time:"H:i" }}</span>
+                            {% else %}
+                              <span class="badge rejected" style="font-size:0.7rem;">Out</span>
+                            {% endif %}
+                            <span style="font-size:0.75rem;">Your return time</span>
+                          </div>
+                        {% else %}
+                          {% for grp_time, names in m.in_time_groups %}
+                            <div class="participant-row">
+                              {% if grp_time %}
+                                <span class="badge approved" style="font-size:0.7rem;">{{ grp_time|time:"H:i" }}</span>
+                              {% else %}
+                                <span class="badge rejected" style="font-size:0.7rem;">Out</span>
+                              {% endif %}
+                              <span style="font-size:0.75rem;">{{ names|join:", " }}</span>
+                            </div>
+                          {% endfor %}
+                        {% endif %}
+                      </div>
+                    {% endif %}
                   {% elif m.uniform_in_time %}
                     <span class="badge approved">{{ m.uniform_in_time|time:"H:i" }}</span>
                   {% elif m.is_primary_for_me %}
@@ -2006,6 +2289,13 @@
   }
 
   function getServicePillsHtml(namePrefix, checkedList = []) {
+    const repairCheckedCount = SERVICE_REPAIR_SUPPORT_LIST.filter(svc => checkedList.includes(svc)).length;
+    const setupCheckedCount = SERVICE_SETUP_INSTALL_LIST.filter(svc => checkedList.includes(svc)).length;
+
+    const repairActive = repairCheckedCount > 0;
+    const setupActive = setupCheckedCount > 0;
+    const bothActive = repairActive && setupActive;
+
     const repairHtml = SERVICE_REPAIR_SUPPORT_LIST.map(svc => {
       const isChecked = checkedList.includes(svc) ? 'checked' : '';
       return `
@@ -2029,22 +2319,122 @@
     }).join('');
 
     return `
-      <div class="service-group-title">
-        <svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
-        Repair &amp; Support
-      </div>
-      <div class="service-pill-row">
-        ${repairHtml}
-      </div>
-      <div class="service-group-title">
-        <svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
-        Setup &amp; Installation
-      </div>
-      <div class="service-pill-row">
-        ${setupHtml}
+      <div class="services-wrapper" style="margin-top:10px;margin-bottom:6px;">
+        <div class="work-type-tabs">
+          <span class="work-tab-label">
+            <svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 20h9M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+            Type of Work:
+          </span>
+          <button type="button" class="work-tab-btn ${repairActive ? 'active' : ''}" data-tab="repair" onclick="toggleWorkTab(this, 'repair')">
+            <svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
+            Repair &amp; Support <span class="tab-badge" style="${repairCheckedCount > 0 ? '' : 'display:none;'}">${repairCheckedCount > 0 ? repairCheckedCount : ''}</span>
+          </button>
+          <button type="button" class="work-tab-btn ${setupActive ? 'active' : ''}" data-tab="setup_install" onclick="toggleWorkTab(this, 'setup_install')">
+            <svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+            Setup &amp; Installation <span class="tab-badge" style="${setupCheckedCount > 0 ? '' : 'display:none;'}">${setupCheckedCount > 0 ? setupCheckedCount : ''}</span>
+          </button>
+        </div>
+
+        <div class="service-group" data-group="repair" style="${repairActive ? '' : 'display:none;'}">
+          <div class="service-group-heading" style="${bothActive ? '' : 'display:none;'}">
+            <svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
+            Repair &amp; Support
+          </div>
+          <div class="service-pill-row">
+            ${repairHtml}
+          </div>
+        </div>
+
+        <div class="service-group" data-group="setup_install" style="${setupActive ? '' : 'display:none;'}">
+          <div class="service-group-heading" style="${bothActive ? '' : 'display:none;'}">
+            <svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+            Setup &amp; Installation
+          </div>
+          <div class="service-pill-row">
+            ${setupHtml}
+          </div>
+        </div>
       </div>
     `;
   }
+
+  function toggleWorkTab(btn, type) {
+    const wrapper = btn.closest('.services-wrapper');
+    if (!wrapper) return;
+
+    const targetGroup = wrapper.querySelector(`.service-group[data-group="${type}"]`);
+    if (!targetGroup) return;
+
+    const willBeActive = !btn.classList.contains('active');
+    btn.classList.toggle('active', willBeActive);
+    targetGroup.style.display = willBeActive ? '' : 'none';
+
+    // If both groups are currently active, show headings to differentiate them
+    const repairBtn = wrapper.querySelector('.work-tab-btn[data-tab="repair"]');
+    const setupBtn = wrapper.querySelector('.work-tab-btn[data-tab="setup_install"]');
+    const bothActive = (repairBtn && repairBtn.classList.contains('active')) &&
+                       (setupBtn && setupBtn.classList.contains('active'));
+
+    wrapper.querySelectorAll('.service-group-heading').forEach(h => {
+      h.style.display = bothActive ? '' : 'none';
+    });
+  }
+
+  function updateWorkTabBadges(wrapper, autoSelectActiveTab = false) {
+    if (!wrapper) return;
+    const repairGroup = wrapper.querySelector('.service-group[data-group="repair"]');
+    const setupGroup = wrapper.querySelector('.service-group[data-group="setup_install"]');
+    const repairChecked = repairGroup ? repairGroup.querySelectorAll('input[type="checkbox"]:checked').length : 0;
+    const setupChecked = setupGroup ? setupGroup.querySelectorAll('input[type="checkbox"]:checked').length : 0;
+
+    const repairBtn = wrapper.querySelector('.work-tab-btn[data-tab="repair"]');
+    const setupBtn = wrapper.querySelector('.work-tab-btn[data-tab="setup_install"]');
+
+    const repairBadge = repairBtn ? repairBtn.querySelector('.tab-badge') : null;
+    const setupBadge = setupBtn ? setupBtn.querySelector('.tab-badge') : null;
+
+    if (repairBadge) {
+      repairBadge.textContent = repairChecked > 0 ? repairChecked : '';
+      repairBadge.style.display = repairChecked > 0 ? 'inline-block' : 'none';
+    }
+    if (setupBadge) {
+      setupBadge.textContent = setupChecked > 0 ? setupChecked : '';
+      setupBadge.style.display = setupChecked > 0 ? 'inline-block' : 'none';
+    }
+
+    if (autoSelectActiveTab) {
+      if (repairChecked > 0) {
+        if (repairBtn) repairBtn.classList.add('active');
+        if (repairGroup) repairGroup.style.display = '';
+      }
+      if (setupChecked > 0) {
+        if (setupBtn) setupBtn.classList.add('active');
+        if (setupGroup) setupGroup.style.display = '';
+      }
+      const bothActive = (repairChecked > 0 && setupChecked > 0);
+      wrapper.querySelectorAll('.service-group-heading').forEach(h => {
+        h.style.display = bothActive ? '' : 'none';
+      });
+    }
+  }
+
+  function updateAllWorkTabBadges(autoSelectActiveTab = false) {
+    document.querySelectorAll('.services-wrapper').forEach(w => updateWorkTabBadges(w, autoSelectActiveTab));
+  }
+
+  document.addEventListener('change', (e) => {
+    if (e.target && e.target.matches('.service-pill input[type="checkbox"]')) {
+      const wrapper = e.target.closest('.services-wrapper');
+      if (wrapper) {
+        updateWorkTabBadges(wrapper, false);
+      }
+    }
+  });
+
+  document.addEventListener('DOMContentLoaded', () => {
+    updateAllWorkTabBadges(true);
+  });
+  updateAllWorkTabBadges(true);
 
   // ---- Who's Out in Field Today toggle ----
   function toggleFieldPanel() {
@@ -2406,6 +2796,91 @@
       formBody.style.display = 'none';
       if (btn) btn.innerHTML = '<i class="ri-add-line"></i> Log Movement';
     }
+  }
+
+  // Selective export mode for Manager and Admin tables
+  const tableSelectModes = {
+    manager: false,
+    admin: false
+  };
+
+  function toggleTableSelectMode(scope) {
+    tableSelectModes[scope] = !tableSelectModes[scope];
+    const isActive = tableSelectModes[scope];
+    const bar = document.getElementById(`${scope}-selection-bar`);
+    const btn = document.getElementById(`btn-toggle-select-${scope}`);
+    const thCells = document.querySelectorAll(`.col-table-select-${scope}`);
+    const rows = document.querySelectorAll(`.table-cb-${scope}`);
+    const masterCb = document.getElementById(`${scope}-master-cb`);
+
+    if (bar) bar.style.display = isActive ? 'flex' : 'none';
+    thCells.forEach(cell => {
+      cell.style.display = isActive ? 'table-cell' : 'none';
+    });
+
+    if (btn) {
+      if (isActive) {
+        btn.classList.add('active');
+        btn.style.background = '#059669';
+        btn.style.color = '#fff';
+      } else {
+        btn.classList.remove('active');
+        btn.style.background = '';
+        btn.style.color = '';
+      }
+    }
+
+    // When toggling on, select all rows by default
+    if (isActive) {
+      rows.forEach(cb => { cb.checked = true; });
+      if (masterCb) {
+        masterCb.checked = true;
+        masterCb.indeterminate = false;
+      }
+    }
+    onTableCheckboxChange(scope);
+  }
+
+  function toggleAllTableCheckboxes(scope, master) {
+    const isChecked = master.checked;
+    const rows = document.querySelectorAll(`.table-cb-${scope}`);
+    rows.forEach(cb => { cb.checked = isChecked; });
+    onTableCheckboxChange(scope);
+  }
+
+  function onTableCheckboxChange(scope) {
+    const rows = Array.from(document.querySelectorAll(`.table-cb-${scope}`));
+    const checkedRows = rows.filter(cb => cb.checked);
+    const count = checkedRows.length;
+    const total = rows.length;
+
+    const countEl = document.getElementById(`${scope}-selected-count`);
+    const btnCountEl = document.getElementById(`${scope}-btn-count`);
+    const exportBtn = document.getElementById(`btn-export-selected-${scope}`);
+    const masterCb = document.getElementById(`${scope}-master-cb`);
+
+    if (countEl) countEl.textContent = count;
+    if (btnCountEl) btnCountEl.textContent = count;
+    if (exportBtn) {
+      exportBtn.disabled = (count === 0);
+      exportBtn.style.opacity = (count === 0) ? '0.5' : '1';
+    }
+
+    if (masterCb && total > 0) {
+      masterCb.checked = (count === total);
+      masterCb.indeterminate = (count > 0 && count < total);
+    }
+  }
+
+  function exportSelectedMovements(scope) {
+    const checkedCbs = Array.from(document.querySelectorAll(`.table-cb-${scope}:checked`));
+    if (checkedCbs.length === 0) {
+      alert("Please select at least one visit to export.");
+      return;
+    }
+    const ids = checkedCbs.map(cb => cb.value).join(',');
+    const url = "{% url 'staff_movement_export_pdf' %}?ids=" + encodeURIComponent(ids);
+    window.open(url, "_blank");
   }
 </script>
 {% endblock %}
