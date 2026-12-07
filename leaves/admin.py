@@ -4,7 +4,7 @@ from django.utils import timezone
 from .models import (
     LeaveType, LeaveRequest, LeaveBalance, PublicHoliday,
     AttendanceRequest, FieldWorkRequest, HolidayWorkRequest, StaffMovement, StaffMovementAssistant, StaffMovementStop,
-    StaffMovementDepartmentWork, BiometricDevice, AttendanceLog,
+    StaffMovementDepartmentWork, BiometricDevice, AttendanceLog, MovementOption,
 )
 
 
@@ -211,3 +211,12 @@ class AttendanceLogAdmin(admin.ModelAdmin):
     @admin.display(description="Verify")
     def verify_display(self, obj):
         return obj.get_verify_mode_display() if obj.verify_mode is not None else "—"
+
+
+@admin.register(MovementOption)
+class MovementOptionAdmin(admin.ModelAdmin):
+    list_display = ("name", "category", "sort_order", "is_active", "updated_at")
+    list_filter = ("category", "is_active")
+    list_editable = ("sort_order", "is_active")
+    search_fields = ("name",)
+    ordering = ("category", "sort_order", "name")

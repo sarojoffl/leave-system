@@ -1,0 +1,315 @@
+{% extends "base/base.html" %}
+{% block title %}{% if is_manager_user %}Movement Options{% else %}AMC Clients{% endif %}{% endblock %}
+{% block page_title %}{% if is_manager_user %}Staff Movement Options{% else %}AMC Clients{% endif %}{% endblock %}
+
+{% block extra_css %}
+<style>
+  .options-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-bottom: 18px;
+  }
+  .options-sub {
+    color: var(--color-text-muted);
+    font-size: 0.9rem;
+    margin: 0;
+  }
+  .add-option-form {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 12px;
+  }
+  .add-option-form .form-group {
+    margin-bottom: 0;
+  }
+  .option-inactive-row td {
+    opacity: 0.62;
+  }
+  #edit-option-modal,
+  #delete-option-modal {
+    display: none;
+  }
+  #edit-option-modal.open,
+  #delete-option-modal.open {
+    display: flex;
+  }
+  .manager-tag {
+    display: inline-block;
+    font-size: 0.68rem;
+    font-weight: 700;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: var(--overlay-4, rgba(59, 130, 246, 0.12));
+    color: var(--color-primary);
+    margin-left: 4px;
+    vertical-align: middle;
+  }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="options-header">
+  <div>
+    <p class="options-sub">
+      {% if is_manager_user %}
+        Manage AMC clients, repair/setup services, and department choices used across Staff Movement logs.
+      {% else %}
+        Manage the AMC Clients dropdown list used when logging Staff Movement visits.
+      {% endif %}
+    </p>
+  </div>
+  <a href="{% url 'staff_movement' %}" class="btn btn-outline btn-sm">
+    <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" width="14" height="14" style="vertical-align:middle;margin-right:4px;"><polyline points="15 18 9 12 15 6"/></svg>
+    Back to Staff Movement
+  </a>
+</div>
+
+<!-- Category Tabs -->
+<div class="tabs" style="margin-bottom:18px;">
+  {% for t in tabs %}
+    <a href="{% url 'movement_options' %}?tab={{ t.key }}"
+       class="tab {% if active_tab == t.key %}active{% endif %}"
+       style="text-decoration:none;">
+      {{ t.label }} ({{ t.count }})
+      {% if t.manager_only and is_manager_user %}
+        <span class="manager-tag">Manager</span>
+      {% endif %}
+    </a>
+  {% endfor %}
+</div>
+
+<!-- Summary Chips -->
+<div class="staff-chips" style="margin-bottom:16px;">
+  <span class="staff-chip">
+    <span class="staff-chip-dot" style="background:var(--color-accent)"></span>
+    {{ total_count }} total
+  </span>
+  <span class="staff-chip">
+    <span class="staff-chip-dot" style="background:var(--color-success)"></span>
+    {{ active_count }} active
+  </span>
+  {% if inactive_count %}
+    <span class="staff-chip">
+      <span class="staff-chip-dot" style="background:var(--color-text-light)"></span>
+      {{ inactive_count }} inactive
+    </span>
+  {% endif %}
+</div>
+
+<!-- Add New Option Card -->
+<div class="card" style="margin-bottom:18px;">
+  <div class="card-header">
+    <span class="card-title">Add to {{ active_tab_label }}</span>
+  </div>
+  <div class="card-body">
+    <form method="post" action="{% url 'movement_options' %}" class="add-option-form">
+      {% csrf_token %}
+      <input type="hidden" name="category" value="{{ active_tab }}">
+      <div class="form-group" style="flex:2.5; min-width:240px;">
+        <label for="add-option-name">Name *</label>
+        <input type="text" id="add-option-name" name="name" maxlength="255" required
+               placeholder="Enter {{ active_tab_label|lower }} name (English or नेपाली)...">
+      </div>
+      <div class="form-group" style="width:110px;">
+        <label for="add-option-order">Order</label>
+        <input type="number" id="add-option-order" name="sort_order" min="0" value="{{ next_sort_order }}">
+      </div>
+      <div class="form-group" style="display:flex; align-items:center; gap:6px; padding-bottom:8px;">
+        <input type="checkbox" id="add-option-active" name="is_active" checked style="width:auto; cursor:pointer;">
+        <label for="add-option-active" style="margin:0; cursor:pointer; font-size:0.85rem;">Active</label>
+      </div>
+      <div>
+        <button type="submit" class="btn btn-primary btn-sm" style="height:40px; padding:0 16px;">
+          + Add Option
+        </button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Search & Filter Card -->
+<div class="card" style="margin-bottom:18px;">
+  <div class="card-body" style="padding:14px 18px;">
+    <form method="get" action="{% url 'movement_options' %}" class="staff-filters">
+      <input type="hidden" name="tab" value="{{ active_tab }}">
+      <input type="text" name="q" value="{{ q }}" placeholder="Search {{ active_tab_label|lower }}…" class="staff-search-input">
+      <select name="status">
+        <option value="">All statuses</option>
+        <option value="active" {% if status_filter == 'active' %}selected{% endif %}>Active</option>
+        <option value="inactive" {% if status_filter == 'inactive' %}selected{% endif %}>Inactive</option>
+      </select>
+      <button type="submit" class="btn btn-primary btn-sm">Filter</button>
+      {% if q or status_filter %}
+        <a href="{% url 'movement_options' %}?tab={{ active_tab }}" class="btn btn-outline btn-sm">Clear</a>
+      {% endif %}
+    </form>
+  </div>
+</div>
+
+<!-- Options Table -->
+<div class="card">
+  <div class="card-header">
+    <span class="card-title">{{ active_tab_label }}</span>
+    <span class="card-meta">{{ options|length }} shown</span>
+  </div>
+  <div class="table-responsive">
+    {% if options %}
+      <table>
+        <thead>
+          <tr>
+            <th style="width:70px;">Order</th>
+            <th>Name</th>
+            <th style="width:110px;">Status</th>
+            <th style="width:240px;">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for opt in options %}
+            <tr class="{% if not opt.is_active %}option-inactive-row{% endif %}">
+              <td style="font-weight:600; color:var(--color-text-muted);">{{ opt.sort_order }}</td>
+              <td style="font-weight:600;">{{ opt.name }}</td>
+              <td>
+                {% if opt.is_active %}
+                  <span class="badge active-emp">Active</span>
+                {% else %}
+                  <span class="badge staff-badge-inactive">Inactive</span>
+                {% endif %}
+              </td>
+              <td>
+                <div class="flex-actions">
+                  <button type="button"
+                          class="btn btn-outline btn-sm"
+                          onclick="openEditOptionModal({{ opt.id }}, '{{ opt.name|escapejs }}', {{ opt.sort_order }}, {{ opt.is_active|yesno:'true,false' }})">
+                    Edit
+                  </button>
+                  <form method="post" action="{% url 'movement_option_toggle' opt.id %}" style="display:inline;">
+                    {% csrf_token %}
+                    <button type="submit" class="btn btn-outline btn-sm">
+                      {% if opt.is_active %}Deactivate{% else %}Activate{% endif %}
+                    </button>
+                  </form>
+                  <button type="button"
+                          class="btn btn-danger btn-sm"
+                          onclick="openDeleteOptionModal({{ opt.id }}, '{{ opt.name|escapejs }}')">
+                    Delete
+                  </button>
+                </div>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    {% else %}
+      <div class="empty-state" style="padding:36px 20px;">
+        No options found in {{ active_tab_label }}{% if q %} matching "{{ q }}"{% endif %}.
+      </div>
+    {% endif %}
+  </div>
+</div>
+
+<!-- Edit Option Modal -->
+<div id="edit-option-modal" class="modal-bg">
+  <div class="modal">
+    <div class="modal-header">
+      <span class="modal-title">Edit Option</span>
+      <button type="button" class="modal-close" onclick="closeEditOptionModal()">×</button>
+    </div>
+    <form method="post" id="edit-option-form" class="modal-body" style="display:flex; flex-direction:column; gap:1rem;">
+      {% csrf_token %}
+      <div class="form-group">
+        <label for="edit-option-name">Name *</label>
+        <input type="text" id="edit-option-name" name="name" maxlength="255" required>
+      </div>
+      <div class="form-group">
+        <label for="edit-option-order">Order</label>
+        <input type="number" id="edit-option-order" name="sort_order" min="0" required>
+      </div>
+      <div class="form-group" style="display:flex; align-items:center; gap:8px;">
+        <input type="checkbox" id="edit-option-active" name="is_active" style="width:auto; cursor:pointer;">
+        <label for="edit-option-active" style="margin:0; cursor:pointer;">Active (shown in dropdowns/checkboxes)</label>
+      </div>
+      <div class="modal-footer" style="padding:1rem 0 0 0; border-top:1px solid var(--color-border); display:flex; gap:10px; justify-content:flex-end; background:none;">
+        <button type="button" class="btn btn-outline" onclick="closeEditOptionModal()">Cancel</button>
+        <button type="submit" class="btn btn-primary">Save Changes</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Delete Option Confirmation Modal -->
+<div id="delete-option-modal" class="modal-bg">
+  <div class="modal">
+    <div class="modal-header">
+      <span class="modal-title">Delete Option</span>
+      <button type="button" class="modal-close" onclick="closeDeleteOptionModal()">×</button>
+    </div>
+    <form method="post" id="delete-option-form" class="modal-body" style="display:flex; flex-direction:column; gap:1rem;">
+      {% csrf_token %}
+      <p style="margin:0; font-size:0.92rem; line-height:1.5;">
+        Are you sure you want to permanently delete <strong id="delete-option-name"></strong>?
+      </p>
+      <p class="muted" style="margin:0; font-size:0.82rem;">
+        Tip: If this option was used in past Staff Movement logs, consider using <strong>Deactivate</strong> instead so historical records stay intact while hiding it from new forms.
+      </p>
+      <div class="modal-footer" style="padding:1rem 0 0 0; border-top:1px solid var(--color-border); display:flex; gap:10px; justify-content:flex-end; background:none;">
+        <button type="button" class="btn btn-outline" onclick="closeDeleteOptionModal()">Cancel</button>
+        <button type="submit" class="btn btn-danger">Delete Permanently</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+  const editModal = document.getElementById('edit-option-modal');
+  const editForm = document.getElementById('edit-option-form');
+  const editName = document.getElementById('edit-option-name');
+  const editOrder = document.getElementById('edit-option-order');
+  const editActive = document.getElementById('edit-option-active');
+
+  const deleteModal = document.getElementById('delete-option-modal');
+  const deleteForm = document.getElementById('delete-option-form');
+  const deleteName = document.getElementById('delete-option-name');
+
+  function openEditOptionModal(id, name, sortOrder, isActive) {
+    editForm.action = `/hr/movement/options/${id}/edit/`;
+    editName.value = name;
+    editOrder.value = sortOrder;
+    editActive.checked = isActive;
+    editModal.classList.add('open');
+    setTimeout(() => editName.focus(), 50);
+  }
+
+  function closeEditOptionModal() {
+    editModal.classList.remove('open');
+  }
+
+  function openDeleteOptionModal(id, name) {
+    deleteForm.action = `/hr/movement/options/${id}/delete/`;
+    deleteName.textContent = name;
+    deleteModal.classList.add('open');
+  }
+
+  function closeDeleteOptionModal() {
+    deleteModal.classList.remove('open');
+  }
+
+  editModal.addEventListener('click', (e) => {
+    if (e.target === editModal) closeEditOptionModal();
+  });
+  deleteModal.addEventListener('click', (e) => {
+    if (e.target === deleteModal) closeDeleteOptionModal();
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      closeEditOptionModal();
+      closeDeleteOptionModal();
+    }
+  });
+</script>
+{% endblock %}

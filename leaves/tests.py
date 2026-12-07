@@ -1754,6 +1754,223 @@ class FieldWorkTestCase(TestCase):
         self.assertEqual(len(resp_search.context["leaves"]), 1)
 
 
+class MovementOptionTestCase(TestCase):
+    """Tests for web-managed MovementOption constants and role-based permissions."""
+
+    def setUp(self):
+        self.manager = User.objects.create_user(
+            username="mgr_opts",
+            password="password123",
+            role="manager",
+            first_name="Manager",
+            last_name="User",
+        )
+        self.proxy_logger = User.objects.create_user(
+            username="proxy_opts",
+            password="password123",
+            role="employee",
+            first_name="Proxy",
+            last_name="Logger",
+        )
+        self.employee = User.objects.create_user(
+            username="emp_opts",
+            password="password123",
+            role="employee",
+            first_name="Regular",
+            last_name="Employee",
+        )
+
+    def test_seeded_movement_options_exist(self):
+        from leaves.models import MovementOption
+        from leaves.movement_constants import (
+            AMC_CLIENTS,
+            SERVICE_REPAIR_SUPPORT,
+            SERVICE_SETUP_INSTALL,
+            DEPARTMENT_CHOICES,
+            get_movement_options_context,
+        )
+
+        self.assertEqual(
+            MovementOption.objects.filter(category=MovementOption.CATEGORY_AMC_CLIENT).count(),
+            len(AMC_CLIENTS),
+        )
+        self.assertEqual(
+            MovementOption.objects.filter(category=MovementOption.CATEGORY_SERVICE_REPAIR).count(),
+            len(SERVICE_REPAIR_SUPPORT),
+        )
+        self.assertEqual(
+            MovementOption.objects.filter(category=MovementOption.CATEGORY_SERVICE_SETUP).count(),
+            len(SERVICE_SETUP_INSTALL),
+        )
+        self.assertEqual(
+            MovementOption.objects.filter(category=MovementOption.CATEGORY_DEPARTMENT).count(),
+            len(DEPARTMENT_CHOICES),
+        )
+
+        ctx = get_movement_options_context()
+        self.assertIn("प्रधानमन्त्री निवास", ctx["amc_clients"])
+        self.assertIn("सभामुख निवास", ctx["amc_clients"])
+        self.assertEqual(ctx["service_checkboxes"], ctx["service_repair_support"] + ctx["service_setup_install"])
+
+    @override_settings(STAFF_MOVEMENT_PROXY_LOGGER_USERNAMES=["proxy_opts"])
+    def test_regular_employee_denied_movement_options(self):
+        from leaves.models import MovementOption
+
+        amc_opt = MovementOption.objects.filter(category=MovementOption.CATEGORY_AMC_CLIENT).first()
+
+        self.client.force_login(self.employee)
+        self.assertEqual(self.client.get(reverse("movement_options")).status_code, 403)
+        self.assertEqual(
+            self.client.post(reverse("movement_options"), {"category": "amc_client", "name": "Test Client"}).status_code,
+            403,
+        )
+        self.assertEqual(
+            self.client.post(reverse("movement_option_edit", args=[amc_opt.id]), {"name": "X", "sort_order": 1}).status_code,
+            403,
+        )
+        self.assertEqual(
+            self.client.post(reverse("movement_option_toggle", args=[amc_opt.id])).status_code,
+            403,
+        )
+        self.assertEqual(
+            self.client.post(reverse("movement_option_delete", args=[amc_opt.id])).status_code,
+            403,
+        )
+
+    @override_settings(STAFF_MOVEMENT_PROXY_LOGGER_USERNAMES=["proxy_opts"])
+    def test_proxy_logger_can_only_manage_amc_clients(self):
+        from leaves.models import MovementOption
+
+        self.client.force_login(self.proxy_logger)
+
+        # 1. Proxy logger can view AMC Clients tab and sees only 1 tab + full CRUD UI
+        resp = self.client.get(reverse("movement_options"))
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(len(resp.context["tabs"]), 1)
+        self.assertEqual(resp.context["active_tab"], MovementOption.CATEGORY_AMC_CLIENT)
+        self.assertContains(resp, "+ Add Option")
+        self.assertContains(resp, "Edit")
+        self.assertContains(resp, "Deactivate")
+        self.assertContains(resp, "Delete")
+        self.assertContains(resp, "edit-option-modal")
+        self.assertContains(resp, "delete-option-modal")
+
+        # 2. Proxy logger can add, edit, toggle, delete AMC Client
+        add_resp = self.client.post(reverse("movement_options"), {
+            "category": MovementOption.CATEGORY_AMC_CLIENT,
+            "name": "New Proxy AMC Client",
+            "sort_order": "99",
+            "is_active": "on",
+        })
+        self.assertEqual(add_resp.status_code, 302)
+        created = MovementOption.objects.get(category=MovementOption.CATEGORY_AMC_CLIENT, name="New Proxy AMC Client")
+        self.assertTrue(created.is_active)
+
+        edit_resp = self.client.post(reverse("movement_option_edit", args=[created.id]), {
+            "name": "Renamed Proxy AMC Client",
+            "sort_order": "50",
+            "is_active": "on",
+        })
+        self.assertEqual(edit_resp.status_code, 302)
+        created.refresh_from_db()
+        self.assertEqual(created.name, "Renamed Proxy AMC Client")
+        self.assertEqual(created.sort_order, 50)
+
+        toggle_resp = self.client.post(reverse("movement_option_toggle", args=[created.id]))
+        self.assertEqual(toggle_resp.status_code, 302)
+        created.refresh_from_db()
+        self.assertFalse(created.is_active)
+
+        del_resp = self.client.post(reverse("movement_option_delete", args=[created.id]))
+        self.assertEqual(del_resp.status_code, 302)
+        self.assertFalse(MovementOption.objects.filter(id=created.id).exists())
+
+        # 3. Proxy logger is blocked (403) from other categories
+        for restricted_cat in (
+            MovementOption.CATEGORY_SERVICE_REPAIR,
+            MovementOption.CATEGORY_SERVICE_SETUP,
+            MovementOption.CATEGORY_DEPARTMENT,
+        ):
+            self.assertEqual(
+                self.client.get(f"{reverse('movement_options')}?tab={restricted_cat}").status_code,
+                403,
+            )
+            self.assertEqual(
+                self.client.post(reverse("movement_options"), {
+                    "category": restricted_cat,
+                    "name": "Unauthorized Item",
+                }).status_code,
+                403,
+            )
+            existing_opt = MovementOption.objects.filter(category=restricted_cat).first()
+            self.assertEqual(
+                self.client.post(reverse("movement_option_edit", args=[existing_opt.id]), {
+                    "name": "Hacked",
+                    "sort_order": "1",
+                }).status_code,
+                403,
+            )
+            self.assertEqual(
+                self.client.post(reverse("movement_option_toggle", args=[existing_opt.id])).status_code,
+                403,
+            )
+            self.assertEqual(
+                self.client.post(reverse("movement_option_delete", args=[existing_opt.id])).status_code,
+                403,
+            )
+
+    def test_manager_can_manage_all_categories_and_reflects_in_staff_movement(self):
+        from leaves.models import MovementOption
+
+        self.client.force_login(self.manager)
+
+        resp = self.client.get(reverse("movement_options"))
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(len(resp.context["tabs"]), 4)
+
+        # Manager can access and add to non-AMC categories too
+        for cat in (
+            MovementOption.CATEGORY_AMC_CLIENT,
+            MovementOption.CATEGORY_SERVICE_REPAIR,
+            MovementOption.CATEGORY_SERVICE_SETUP,
+            MovementOption.CATEGORY_DEPARTMENT,
+        ):
+            tab_resp = self.client.get(f"{reverse('movement_options')}?tab={cat}")
+            self.assertEqual(tab_resp.status_code, 200)
+            self.assertEqual(tab_resp.context["active_tab"], cat)
+
+        self.client.post(reverse("movement_options"), {
+            "category": MovementOption.CATEGORY_AMC_CLIENT,
+            "name": "Dynamic Live AMC Client",
+            "is_active": "on",
+        })
+        self.client.post(reverse("movement_options"), {
+            "category": MovementOption.CATEGORY_DEPARTMENT,
+            "name": "Dynamic Research Dept",
+            "is_active": "on",
+        })
+
+        # Reflects dynamically in staff_movement view
+        self.client.force_login(self.employee)
+        sm_resp = self.client.get(reverse("staff_movement"))
+        self.assertEqual(sm_resp.status_code, 200)
+        self.assertIn("Dynamic Live AMC Client", sm_resp.context["amc_clients"])
+        self.assertIn("Dynamic Research Dept", sm_resp.context["department_choices"])
+
+        # Deactivating hides it from staff_movement dropdowns
+        self.client.force_login(self.manager)
+        amc_opt = MovementOption.objects.get(
+            category=MovementOption.CATEGORY_AMC_CLIENT,
+            name="Dynamic Live AMC Client",
+        )
+        self.client.post(reverse("movement_option_toggle", args=[amc_opt.id]))
+
+        self.client.force_login(self.employee)
+        sm_resp2 = self.client.get(reverse("staff_movement"))
+        self.assertNotIn("Dynamic Live AMC Client", sm_resp2.context["amc_clients"])
+
+
+
 
 
 

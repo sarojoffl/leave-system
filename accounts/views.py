@@ -18,6 +18,13 @@ from django.views.decorators.http import require_POST
 
 from leaves.models import LeaveBalance
 from leaves.permissions import manager_required
+from accounts.maintenance import (
+    DEFAULT_MAINTENANCE_MESSAGE,
+    disable_maintenance,
+    enable_maintenance,
+    get_flag_path,
+    get_maintenance_info,
+)
 
 logger = logging.getLogger(__name__)
 User = get_user_model()
@@ -397,3 +404,32 @@ def set_view_mode(request):
     if mode == 'manager':
         return redirect('manager_dashboard')
     return redirect('dashboard')
+
+
+@manager_required
+def maintenance_settings(request):
+    """Enable or disable site-wide Maintenance Mode for updates."""
+    if request.method == "POST":
+        action = (request.POST.get("action") or "").strip()
+        if action == "enable":
+            msg = request.POST.get("message", "").strip()
+            eta = request.POST.get("eta", "").strip()
+            enabled_by = request.user.get_full_name() or request.user.username
+            enable_maintenance(message=msg, eta=eta, enabled_by=enabled_by)
+            messages.success(request, "Maintenance Mode enabled. Regular staff now see the maintenance page.")
+        elif action == "disable":
+            disable_maintenance()
+            messages.success(request, "Maintenance Mode disabled. The system is live for all staff.")
+
+        next_url = request.POST.get("next", "")
+        if next_url and url_has_allowed_host_and_scheme(next_url, allowed_hosts={request.get_host()}):
+            return redirect(next_url)
+        return redirect("maintenance_settings")
+
+    info = get_maintenance_info()
+    return render(request, "accounts/maintenance_settings.html", {
+        "maintenance_active": info is not None,
+        "maintenance_info": info,
+        "default_message": DEFAULT_MAINTENANCE_MESSAGE,
+        "flag_file_name": get_flag_path().name,
+    })

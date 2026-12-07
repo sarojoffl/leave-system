@@ -70,6 +70,12 @@
         </svg>
         Staff Movement
       </a>
+      <a href="{% url 'movement_options' %}" class="nav-item {% if request.resolver_match.url_name == 'movement_options' %}active{% endif %}">
+        <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+        </svg>
+        Movement Options
+      </a>
       {% if request.user.role != 'ceo' %}
       <a href="{% url 'apply_field_work' %}" class="nav-item {% if request.resolver_match.url_name == 'apply_field_work' %}active{% endif %}">
         <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
@@ -79,6 +85,11 @@
       <a href="{% url 'team_attendance' %}" class="nav-item {% if request.resolver_match.url_name == 'team_attendance' or request.resolver_match.url_name == 'my_attendance' %}active{% endif %}">
         <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
         Attendance
+      </a>
+      <a href="{% url 'maintenance_settings' %}" class="nav-item {% if request.resolver_match.url_name == 'maintenance_settings' %}active{% endif %}">
+        <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
+        Maintenance
+        {% if maintenance_mode_active %}<span class="nav-badge" style="background:var(--color-danger,#ef4444);color:#fff;">ON</span>{% endif %}
       </a>
       {% else %}
       <a href="{% url 'dashboard' %}" class="nav-item {% if request.resolver_match.url_name == 'dashboard' %}active{% endif %}">
@@ -93,6 +104,11 @@
       <a href="{% url 'team_attendance' %}" class="nav-item {% if request.resolver_match.url_name == 'team_attendance' or request.resolver_match.url_name == 'my_attendance' %}active{% endif %}">
         <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
         Attendance
+      </a>
+      <a href="{% url 'maintenance_settings' %}" class="nav-item {% if request.resolver_match.url_name == 'maintenance_settings' %}active{% endif %}">
+        <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
+        Maintenance
+        {% if maintenance_mode_active %}<span class="nav-badge" style="background:var(--color-danger,#ef4444);color:#fff;">ON</span>{% endif %}
       </a>
       <a href="{% url 'team_leave_requests' %}" class="nav-item {% if request.resolver_match.url_name == 'team_leave_requests' %}active{% endif %}">
         <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/><path d="m9 12 2 2 4-4"/></svg>
@@ -119,6 +135,10 @@
         Staff Movement
       </a>
       {% if is_proxy_logger %}
+      <a href="{% url 'movement_options' %}" class="nav-item {% if request.resolver_match.url_name == 'movement_options' %}active{% endif %}">
+        <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M3 21h18M5 21V7l8-4v18M19 21V11l-6-4"/></svg>
+        {% if request.user.has_management_access %}Movement Options{% else %}AMC Clients{% endif %}
+      </a>
       <a href="{% url 'reports' %}?tab=movement" class="nav-item {% if request.resolver_match.url_name == 'reports' %}active{% endif %}">
         <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
         Reports
@@ -175,6 +195,22 @@
     </div>
 
     <div class="content">
+      {% if maintenance_mode_active and request.user.has_management_access %}
+        <div class="notice warn" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
+          <span class="notice-text">
+            <strong>Maintenance Mode is ON:</strong> Regular staff see the maintenance screen. Biometric sync (<code>/iclock/</code>) and Manager views remain active.
+          </span>
+          <div style="display:flex;gap:8px;align-items:center;">
+            <a href="{% url 'maintenance_settings' %}" class="btn btn-outline btn-sm">Settings</a>
+            <form method="post" action="{% url 'maintenance_settings' %}" style="display:inline;">
+              {% csrf_token %}
+              <input type="hidden" name="action" value="disable">
+              <input type="hidden" name="next" value="{{ request.get_full_path }}">
+              <button type="submit" class="btn btn-primary btn-sm">Turn Off</button>
+            </form>
+          </div>
+        </div>
+      {% endif %}
       {% if messages %}
         <div class="messages">
           {% for message in messages %}

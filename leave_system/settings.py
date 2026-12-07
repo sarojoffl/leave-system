@@ -54,6 +54,7 @@ MIDDLEWARE = [
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
+    'accounts.middleware.MaintenanceModeMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
     "accounts.middleware.ForcePasswordChangeMiddleware",
@@ -184,3 +185,5 @@ STAFF_MOVEMENT_EXCLUDED_USERNAMES = [
     "prashaddha",
     "rubina",
 ]
+
+MAINTENANCE_FLAG_FILE = BASE_DIR / "maintenance.flag"

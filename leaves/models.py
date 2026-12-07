@@ -527,3 +527,33 @@ class AttendanceLog(models.Model):
     def __str__(self):
         name = self.employee or self.device_user_id
         return f"{name} — {self.get_status_display()} @ {self.timestamp:%Y-%m-%d %H:%M}"
+
+
+class MovementOption(models.Model):
+    """Configurable dropdown/checkbox options for Staff Movement (managed in web app)."""
+
+    CATEGORY_AMC_CLIENT = "amc_client"
+    CATEGORY_SERVICE_REPAIR = "service_repair"
+    CATEGORY_SERVICE_SETUP = "service_setup"
+    CATEGORY_DEPARTMENT = "department"
+
+    CATEGORY_CHOICES = [
+        (CATEGORY_AMC_CLIENT, "AMC Clients"),
+        (CATEGORY_SERVICE_REPAIR, "Service & Repair Support"),
+        (CATEGORY_SERVICE_SETUP, "Setup & Installation Support"),
+        (CATEGORY_DEPARTMENT, "Department Choices"),
+    ]
+
+    category = models.CharField(max_length=30, choices=CATEGORY_CHOICES, db_index=True)
+    name = models.CharField(max_length=255)
+    sort_order = models.PositiveIntegerField(default=0)
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["category", "sort_order", "name", "id"]
+        unique_together = [("category", "name")]
+
+    def __str__(self):
+        return f"{self.get_category_display()}: {self.name}"

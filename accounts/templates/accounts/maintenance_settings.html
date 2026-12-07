@@ -1,0 +1,82 @@
+{% extends "base/base.html" %}
+{% block title %}Maintenance Mode{% endblock %}
+{% block page_title %}System Maintenance Mode{% endblock %}
+
+{% block content %}
+<div class="card" style="margin-bottom:20px;">
+  <div class="card-header" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+    <span class="card-title">Current Site Status</span>
+    {% if maintenance_active %}
+      <span class="badge rejected" style="font-size:0.82rem; font-weight:700;">MAINTENANCE ACTIVE</span>
+    {% else %}
+      <span class="badge approved" style="font-size:0.82rem; font-weight:700;">LIVE — ONLINE</span>
+    {% endif %}
+  </div>
+  <div class="card-body">
+    {% if maintenance_active %}
+      <p style="margin:0 0 12px; font-size:0.95rem; line-height:1.5;">
+        <strong>Maintenance Mode is currently ON.</strong> Regular employees see the maintenance page (HTTP 503), while managers and the biometric attendance device (<code>/iclock/</code>) continue working normally so you can verify updates before reopening.
+      </p>
+      <div style="padding:12px 14px; border-radius:8px; border:1px solid var(--color-border); background:var(--input-bg); font-size:0.86rem; margin-bottom:16px;">
+        <div><strong>Message shown to staff:</strong> {{ maintenance_info.message }}</div>
+        {% if maintenance_info.eta %}
+          <div style="margin-top:4px;"><strong>Estimated Time:</strong> {{ maintenance_info.eta }}</div>
+        {% endif %}
+        {% if maintenance_info.enabled_by %}
+          <div style="margin-top:4px; color:var(--color-text-muted);">
+            Enabled by {{ maintenance_info.enabled_by }}{% if maintenance_info.enabled_at %} on {{ maintenance_info.enabled_at }}{% endif %}
+          </div>
+        {% endif %}
+      </div>
+
+      <form method="post" action="{% url 'maintenance_settings' %}">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="disable">
+        <button type="submit" class="btn btn-success">
+          ✓ Turn OFF Maintenance Mode (Go Live)
+        </button>
+      </form>
+    {% else %}
+      <p style="margin:0 0 16px; font-size:0.95rem; line-height:1.5; color:var(--color-text-muted);">
+        The website is currently online for all users. Before uploading big updates or running database migrations on cPanel, turn on Maintenance Mode so staff don't see partial updates or errors.
+      </p>
+
+      <form method="post" action="{% url 'maintenance_settings' %}" style="display:flex; flex-direction:column; gap:14px; max-width:560px;">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="enable">
+        <div class="form-group" style="margin-bottom:0;">
+          <label for="maint-message">Message shown to staff</label>
+          <textarea id="maint-message" name="message" rows="3" placeholder="{{ default_message }}">{{ default_message }}</textarea>
+        </div>
+        <div class="form-group" style="margin-bottom:0; max-width:260px;">
+          <label for="maint-eta">Estimated Duration <span style="font-weight:400; text-transform:none;">(optional)</span></label>
+          <input type="text" id="maint-eta" name="eta" placeholder="e.g. 10 minutes">
+        </div>
+        <div>
+          <button type="submit" class="btn btn-danger">
+            🔧 Turn ON Maintenance Mode
+          </button>
+        </div>
+      </form>
+    {% endif %}
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-header">
+    <span class="card-title">Safe cPanel Update Checklist</span>
+  </div>
+  <div class="card-body" style="font-size:0.88rem; line-height:1.65; color:var(--color-text-muted);">
+    <ol style="margin:0 0 14px; padding-left:20px;">
+      <li>Click <strong>Turn ON Maintenance Mode</strong> above (or create an empty <code>{{ flag_file_name }}</code> file in your project root on cPanel).</li>
+      <li>Upload your updated files (or run <code>git pull</code> in cPanel Terminal).</li>
+      <li>Run <code>python manage.py migrate</code> if there are database changes.</li>
+      <li>Click <strong>Restart</strong> in cPanel <strong>Setup Python App</strong>.</li>
+      <li>Test the updated pages as a Manager, then click <strong>Turn OFF Maintenance Mode</strong> (or delete <code>{{ flag_file_name }}</code>).</li>
+    </ol>
+    <p style="margin:0; font-size:0.82rem;">
+      <strong>Note:</strong> ZKTeco biometric attendance device uploads (<code>/iclock/*</code>), <code>/admin/</code>, and Manager views automatically stay accessible during maintenance mode.
+    </p>
+  </div>
+</div>
+{% endblock %}

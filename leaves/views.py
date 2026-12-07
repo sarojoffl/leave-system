@@ -11,8 +11,8 @@ from django.contrib.auth.decorators import login_required
 User = get_user_model()
 from django.core.exceptions import PermissionDenied
 from django.core.mail import send_mail
-from django.db import transaction
-from django.db.models import F, Sum
+from django.db import IntegrityError, transaction
+from django.db.models import F, Max, Sum
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -26,8 +26,8 @@ from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import inch
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle, HRFlowable
 
-from .models import AttendanceLog, AttendanceRequest, FieldWorkRequest, HolidayWorkRequest, LeaveBalance, LeaveRequest, LeaveType, StaffMovement, StaffMovementAssistant, StaffMovementStop
-from .permissions import manager_required, manager_or_proxy_required
+from .models import AttendanceLog, AttendanceRequest, FieldWorkRequest, HolidayWorkRequest, LeaveBalance, LeaveRequest, LeaveType, MovementOption, StaffMovement, StaffMovementAssistant, StaffMovementStop
+from .permissions import manager_required, manager_or_proxy_required, _is_proxy_logger
 
 logger = logging.getLogger(__name__)
 from leaves.bs_convert import (
@@ -2428,16 +2428,14 @@ def export_holiday_work_request_pdf(request, id):
 
 
 from leaves.movement_constants import (
-    AMC_CLIENTS,
-    SERVICE_CHECKBOXES,
-    SERVICE_REPAIR_SUPPORT,
-    SERVICE_SETUP_INSTALL,
-    DEPARTMENT_CHOICES,
+    get_amc_clients,
+    get_movement_options_context,
 )
 
 
 def _get_client_suggestions():
-    clients = set(AMC_CLIENTS)
+    amc_clients = get_amc_clients()
+    clients = set(amc_clients)
     for name in StaffMovementStop.objects.values_list("client", flat=True):
         if name and name.strip():
             clients.add(name.strip())
@@ -2447,9 +2445,9 @@ def _get_client_suggestions():
                 part_clean = part.strip()
                 if part_clean:
                     clients.add(part_clean)
-    amc_set = set(AMC_CLIENTS)
+    amc_set = set(amc_clients)
     other_clients = sorted([c for c in clients if c not in amc_set])
-    return AMC_CLIENTS + other_clients
+    return amc_clients + other_clients
 
 
 @login_required
@@ -2567,11 +2565,7 @@ def staff_movement(request):
             "movements": movements_list,
             "employees": employees,
             "existing_clients": existing_clients,
-            "amc_clients": AMC_CLIENTS,
-            "service_checkboxes": SERVICE_CHECKBOXES,
-            "service_repair_support": SERVICE_REPAIR_SUPPORT,
-            "service_setup_install": SERVICE_SETUP_INSTALL,
-            "department_choices": DEPARTMENT_CHOICES,
+            **get_movement_options_context(),
             "purpose_choices": StaffMovement.PURPOSE_CHOICES,
             "filter_date": filter_date,
             "filter_date_obj": filter_date_obj,
@@ -2633,13 +2627,14 @@ def staff_movement(request):
             # Parse and validate per-stop data
             parsed_stops = []
             if stop_clients:
+                amc_clients_set = set(get_amc_clients())
                 for idx, cname in enumerate(stop_clients):
                     s_out_str = stop_out_times[idx].strip() if idx < len(stop_out_times) else ""
                     s_contact = stop_contacts[idx].strip() if idx < len(stop_contacts) else ""
                     s_purp = stop_purposes[idx].strip() if idx < len(stop_purposes) else ""
                     s_ptype = stop_purpose_types[idx].strip() if idx < len(stop_purpose_types) else ""
                     if not s_ptype or s_ptype not in dict(StaffMovement.PURPOSE_CHOICES):
-                        s_ptype = "amc" if ("amc" in cname.lower() or cname in AMC_CLIENTS) else "repair"
+                        s_ptype = "amc" if ("amc" in cname.lower() or cname in amc_clients_set) else "repair"
 
                     # Service checkboxes per stop
                     s_svcs = request.POST.getlist(f"stop_services_{idx}") or request.POST.getlist(f"stop_services_{idx}[]")
@@ -2667,7 +2662,7 @@ def staff_movement(request):
                     })
 
                 if not purpose_type:
-                    purpose_type = parsed_stops[0]["purpose_type"] if parsed_stops else ("amc" if any("amc" in c.lower() or c in AMC_CLIENTS for c in stop_clients) else "repair")
+                    purpose_type = parsed_stops[0]["purpose_type"] if parsed_stops else ("amc" if any("amc" in c.lower() or c in amc_clients_set for c in stop_clients) else "repair")
 
                 client_str = " , ".join(stop_clients)
                 if any(stop_contacts):
@@ -2844,11 +2839,7 @@ def staff_movement(request):
             "other_employees": other_employees,
             "purpose_choices": StaffMovement.PURPOSE_CHOICES,
             "existing_clients": existing_clients,
-            "amc_clients": AMC_CLIENTS,
-            "service_checkboxes": SERVICE_CHECKBOXES,
-            "service_repair_support": SERVICE_REPAIR_SUPPORT,
-            "service_setup_install": SERVICE_SETUP_INSTALL,
-            "department_choices": DEPARTMENT_CHOICES,
+            **get_movement_options_context(),
             "can_log_on_behalf": can_log_on_behalf,
             "proxy_employees": proxy_employees,
             "is_staff_movement_admin": is_staff_movement_admin,
@@ -2984,13 +2975,14 @@ def _sync_movement_stops_and_assistants(movement, request):
     errors = []
 
     if edit_clients:
+        amc_clients_set = set(get_amc_clients())
         cleaned = []
         for idx, (cid, cname) in enumerate(zip(edit_ids, edit_clients)):
             if cname.strip():
                 cpur = edit_purposes[idx].strip() if idx < len(edit_purposes) else ""
                 cptype = edit_purpose_types[idx].strip() if idx < len(edit_purpose_types) else ""
                 if not cptype or cptype not in dict(StaffMovement.PURPOSE_CHOICES):
-                    cptype = "amc" if ("amc" in cname.lower() or cname in AMC_CLIENTS) else "repair"
+                    cptype = "amc" if ("amc" in cname.lower() or cname in amc_clients_set) else "repair"
                 cout_str = edit_out_times[idx].strip() if idx < len(edit_out_times) else ""
                 csvcs = request.POST.getlist(f"edit_stop_services_{idx}") or request.POST.getlist(f"edit_stop_services_{idx}[]")
                 p_out = None
@@ -3157,11 +3149,7 @@ def staff_movement_edit(request, id):
                 "selected_assistant_ids": list(movement.assistants.values_list("id", flat=True)),
                 "purpose_choices": StaffMovement.PURPOSE_CHOICES,
                 "existing_clients": _get_client_suggestions(),
-                "amc_clients": AMC_CLIENTS,
-                "service_checkboxes": SERVICE_CHECKBOXES,
-                "service_repair_support": SERVICE_REPAIR_SUPPORT,
-                "service_setup_install": SERVICE_SETUP_INSTALL,
-                "department_choices": DEPARTMENT_CHOICES,
+                **get_movement_options_context(),
             })
 
         # --- Record Return Flow (Marks return and saves all stop & department details) ---
@@ -3410,11 +3398,7 @@ def staff_movement_edit(request, id):
         "selected_assistant_ids": list(movement.assistants.values_list("id", flat=True)),
         "purpose_choices": StaffMovement.PURPOSE_CHOICES,
         "existing_clients": _get_client_suggestions(),
-        "amc_clients": AMC_CLIENTS,
-        "service_checkboxes": SERVICE_CHECKBOXES,
-        "service_repair_support": SERVICE_REPAIR_SUPPORT,
-        "service_setup_install": SERVICE_SETUP_INSTALL,
-        "department_choices": DEPARTMENT_CHOICES,
+        **get_movement_options_context(),
     })
 
 
@@ -3611,11 +3595,7 @@ def staff_movement_export_pdf(request):
         "selected_employee": selected_employee,
         "today_ad": today_ad,
         "today_bs": today_bs,
-        "amc_clients": AMC_CLIENTS,
-        "service_checkboxes": SERVICE_CHECKBOXES,
-        "service_repair_support": SERVICE_REPAIR_SUPPORT,
-        "service_setup_install": SERVICE_SETUP_INSTALL,
-        "department_choices": DEPARTMENT_CHOICES,
+        **get_movement_options_context(),
     }
     return render(request, "leaves/staff_movement_pdf.html", context)
 
@@ -3904,3 +3884,206 @@ def team_leave_requests(request):
         "today": date.today(),
     }
     return render(request, "leaves/team_leave_requests.html", context)
+
+
+# ---------------------------------------------------------------------------
+# Staff Movement Options Management (Web UI replacement for movement_constants.py)
+# ---------------------------------------------------------------------------
+
+def _get_allowed_movement_categories(user):
+    """Managers get all option categories; proxy loggers only get AMC Clients."""
+    if user.has_management_access:
+        return [
+            MovementOption.CATEGORY_AMC_CLIENT,
+            MovementOption.CATEGORY_SERVICE_REPAIR,
+            MovementOption.CATEGORY_SERVICE_SETUP,
+            MovementOption.CATEGORY_DEPARTMENT,
+        ]
+    if _is_proxy_logger(user):
+        return [MovementOption.CATEGORY_AMC_CLIENT]
+    return []
+
+
+def _check_movement_option_access(user, category=None):
+    """Verify user can manage movement options, and optionally a specific category."""
+    allowed = _get_allowed_movement_categories(user)
+    if not allowed:
+        raise PermissionDenied("You don't have permission to manage movement options.")
+    if category is not None:
+        valid_categories = dict(MovementOption.CATEGORY_CHOICES)
+        if category not in valid_categories:
+            raise PermissionDenied("Invalid option category.")
+        if category not in allowed:
+            raise PermissionDenied("Only managers can manage this option category.")
+    return allowed
+
+
+@manager_or_proxy_required
+def movement_options(request):
+    """List and add Staff Movement dropdown/checkbox options via the web app."""
+    allowed_categories = _check_movement_option_access(request.user)
+    category_labels = dict(MovementOption.CATEGORY_CHOICES)
+
+    if request.method == "POST":
+        category = (request.POST.get("category") or MovementOption.CATEGORY_AMC_CLIENT).strip()
+        _check_movement_option_access(request.user, category)
+
+        name = (request.POST.get("name") or "").strip()
+        sort_order_raw = (request.POST.get("sort_order") or "").strip()
+        is_active = request.POST.get("is_active") == "on"
+
+        if not name:
+            messages.error(request, "Option name cannot be empty.")
+        elif len(name) > 255:
+            messages.error(request, "Option name must be 255 characters or fewer.")
+        elif MovementOption.objects.filter(category=category, name__iexact=name).exists():
+            messages.error(request, f'"{name}" already exists in {category_labels.get(category, category)}.')
+        else:
+            sort_order = None
+            if sort_order_raw:
+                try:
+                    sort_order = int(sort_order_raw)
+                    if sort_order < 0:
+                        sort_order = 0
+                except ValueError:
+                    messages.error(request, "Sort order must be a valid non-negative integer.")
+                    sort_order = None
+            else:
+                max_order = (
+                    MovementOption.objects.filter(category=category)
+                    .aggregate(m=Max("sort_order"))["m"]
+                    or 0
+                )
+                sort_order = max_order + 1
+
+            if sort_order is not None:
+                try:
+                    MovementOption.objects.create(
+                        category=category,
+                        name=name,
+                        sort_order=sort_order,
+                        is_active=is_active,
+                    )
+                    messages.success(
+                        request,
+                        f'Added "{name}" to {category_labels.get(category, category)}.',
+                    )
+                except IntegrityError:
+                    messages.error(request, f'"{name}" already exists in {category_labels.get(category, category)}.')
+
+        return redirect(f"{reverse('movement_options')}?tab={category}")
+
+    active_tab = (request.GET.get("tab") or allowed_categories[0]).strip()
+    if active_tab not in dict(MovementOption.CATEGORY_CHOICES):
+        active_tab = allowed_categories[0]
+    elif active_tab not in allowed_categories:
+        raise PermissionDenied("Only managers can access this option category.")
+
+    q = (request.GET.get("q") or "").strip()
+    status_filter = (request.GET.get("status") or "").strip().lower()
+
+    options_qs = MovementOption.objects.filter(category=active_tab)
+    if q:
+        options_qs = options_qs.filter(name__icontains=q)
+    if status_filter == "active":
+        options_qs = options_qs.filter(is_active=True)
+    elif status_filter == "inactive":
+        options_qs = options_qs.filter(is_active=False)
+
+    options_list = list(options_qs.order_by("sort_order", "name", "id"))
+
+    all_tab_qs = MovementOption.objects.filter(category=active_tab)
+    total_count = all_tab_qs.count()
+    active_count = all_tab_qs.filter(is_active=True).count()
+    inactive_count = total_count - active_count
+
+    tabs = []
+    for cat in allowed_categories:
+        tabs.append({
+            "key": cat,
+            "label": category_labels[cat],
+            "count": MovementOption.objects.filter(category=cat, is_active=True).count(),
+            "manager_only": cat != MovementOption.CATEGORY_AMC_CLIENT,
+        })
+
+    next_sort_order = (all_tab_qs.aggregate(m=Max("sort_order"))["m"] or 0) + 1
+
+    return render(request, "leaves/movement_options.html", {
+        "tabs": tabs,
+        "active_tab": active_tab,
+        "active_tab_label": category_labels[active_tab],
+        "options": options_list,
+        "total_count": total_count,
+        "active_count": active_count,
+        "inactive_count": inactive_count,
+        "next_sort_order": next_sort_order,
+        "q": q,
+        "status_filter": status_filter,
+        "is_manager_user": request.user.has_management_access,
+    })
+
+
+@manager_or_proxy_required
+@require_POST
+def movement_option_edit(request, option_id):
+    """Update an existing Staff Movement option."""
+    option = get_object_or_404(MovementOption, id=option_id)
+    _check_movement_option_access(request.user, option.category)
+
+    name = (request.POST.get("name") or "").strip()
+    sort_order_raw = (request.POST.get("sort_order") or "").strip()
+    is_active = request.POST.get("is_active") == "on"
+
+    if not name:
+        messages.error(request, "Option name cannot be empty.")
+    elif len(name) > 255:
+        messages.error(request, "Option name must be 255 characters or fewer.")
+    elif MovementOption.objects.filter(category=option.category, name=name).exclude(id=option.id).exists():
+        messages.error(request, f'"{name}" already exists in {option.get_category_display()}.')
+    else:
+        try:
+            sort_order = int(sort_order_raw) if sort_order_raw else option.sort_order
+            if sort_order < 0:
+                sort_order = 0
+        except ValueError:
+            messages.error(request, "Sort order must be a valid non-negative integer.")
+            return redirect(f"{reverse('movement_options')}?tab={option.category}")
+
+        try:
+            option.name = name
+            option.sort_order = sort_order
+            option.is_active = is_active
+            option.save(update_fields=["name", "sort_order", "is_active", "updated_at"])
+            messages.success(request, f'Updated "{option.name}".')
+        except IntegrityError:
+            messages.error(request, f'"{name}" already exists in {option.get_category_display()}.')
+
+    return redirect(f"{reverse('movement_options')}?tab={option.category}")
+
+
+@manager_or_proxy_required
+@require_POST
+def movement_option_toggle(request, option_id):
+    """Activate or deactivate a Staff Movement option."""
+    option = get_object_or_404(MovementOption, id=option_id)
+    _check_movement_option_access(request.user, option.category)
+
+    option.is_active = not option.is_active
+    option.save(update_fields=["is_active", "updated_at"])
+    state_label = "activated" if option.is_active else "deactivated"
+    messages.success(request, f'"{option.name}" has been {state_label}.')
+    return redirect(f"{reverse('movement_options')}?tab={option.category}")
+
+
+@manager_or_proxy_required
+@require_POST
+def movement_option_delete(request, option_id):
+    """Permanently delete a Staff Movement option."""
+    option = get_object_or_404(MovementOption, id=option_id)
+    _check_movement_option_access(request.user, option.category)
+
+    category = option.category
+    name = option.name
+    option.delete()
+    messages.success(request, f'Deleted "{name}".')
+    return redirect(f"{reverse('movement_options')}?tab={category}")
